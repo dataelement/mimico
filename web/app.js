@@ -1,4 +1,5 @@
 import { stories, stepText, stepName } from "./story.js";
+import { islandDirectory, islandMarkers, locations } from "./world.js";
 const $ = (q) => document.querySelector(q),
   dlg = $("dialog");
 const paths = {
@@ -277,6 +278,7 @@ function statusText() {
 }
 function artwork() {
   return `<div class="scenery" aria-hidden="true"><div class="stars">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i};left:${(i * 37 + 4) % 96}%;top:${(i * 23 + 6) % 62}%"></i>`).join("")}</div><div class="meteor"></div></div>
+ <div class="island" role="group" aria-label="浮岛">${islandMarkers(state, { esc, statuses })}</div>
  <button class="spirit" data-cmd="feedback" aria-label="给 Mimico 反馈" title="给 Mimico 反馈">
  <span class="sprite"><img class="wing w1" src="art/wing.svg" alt=""><img class="wing w2" src="art/wing.svg" alt=""><img src="art/${["sleeping", "paused"].includes(root.status) ? "rest" : "avatar"}.svg" alt="" class="bean"></span>
  <span class="state-glyph" aria-hidden="true">${{ sleeping: "z ᶻ", paused: "Ⅱ", running: "•••", queued: "•••", error: "!" }[root.status] || ""}</span></button>`;
@@ -980,6 +982,31 @@ async function refresh(force = false) {
   state = s;
   root = s.agents[0];
   assets = s.assets.filter((a) => a.active);
+  const directory = $("[data-island]");
+  if (directory) {
+    const content = islandDirectory(s, directory.dataset.island, {
+      esc,
+      badge,
+      btn,
+      ic,
+    });
+    if (directory.innerHTML !== content) {
+      const focus = document.activeElement?.dataset.cmd;
+      const expanded = [...directory.querySelectorAll("details")].map(
+        (el) => el.open,
+      );
+      const top = dlg.scrollTop;
+      directory.innerHTML = content;
+      directory
+        .querySelectorAll("details")
+        .forEach((el, i) => (el.open = expanded[i]));
+      if (focus)
+        directory
+          .querySelector(`[data-cmd="${CSS.escape(focus)}"]`)
+          ?.focus({ preventScroll: true });
+      dlg.scrollTop = top;
+    }
+  }
   watchBoard();
   if (changed && !force) {
     const scroll = dlg.scrollTop;
@@ -1000,6 +1027,7 @@ async function refresh(force = false) {
     // Preserve a composition in progress (including a Chinese IME) and the
     // replay cursor while new events stream into the activity list.
     activities = stories(state);
+    $(".island").innerHTML = islandMarkers(state, { esc, statuses });
     $("#progress").innerHTML =
       '<div class="section-title"><h2>最近进展</h2>' +
       link("全部记录", "log") +
@@ -1140,6 +1168,12 @@ async function execute(cmd) {
     i = Number(id),
     a = agent(id || "root");
   if (k === "menu") return menu();
+  if (k === "island") {
+    return modal(
+      locations[id],
+      `<div data-island="${id}">${islandDirectory(state, id, { esc, badge, btn, ic })}</div>`,
+    );
+  }
   if (k === "statusmenu") return rootMenu();
   if (k === "progress")
     return $("#progress").scrollIntoView({ block: "center" });
@@ -1472,7 +1506,9 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("a") && dlg.open) close();
   if (
     player &&
-    ["event", "remark", "feedback"].includes(b?.dataset.cmd.split(":")[0])
+    ["event", "remark", "feedback", "island", "agent"].includes(
+      b?.dataset.cmd.split(":")[0],
+    )
   ) {
     pauseReplay();
     showFrame();

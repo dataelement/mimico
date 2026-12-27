@@ -1,0 +1,196 @@
+/* Pixel coordinates match the original 640 × 234 night valley. */
+.island {
+  position: absolute;
+  --pixel: calc(var(--height) / 234);
+  left: var(--actor);
+  top: calc(158 * var(--pixel));
+  pointer-events: none;
+  z-index: 1;
+}
+.island-marker {
+  --size: 30;
+  position: absolute;
+  left: calc(var(--x) * var(--pixel));
+  bottom: 0;
+  transform: translateX(-50%);
+  padding: 0 0 2px;
+  width: max(35px, var(--size) * var(--pixel));
+  height: max(38px, var(--size) * var(--pixel));
+  align-items: end;
+  pointer-events: auto;
+  border: 0;
+  background: transparent;
+  isolation: isolate;
+}
+.island-marker img {
+  pointer-events: none;
+  width: calc(var(--size) * var(--pixel));
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 6px #fdbd6650);
+  transform-origin: center bottom;
+  transition:
+    scale 0.18s ease,
+    translate 0.18s ease;
+}
+.island-marker:is(:hover, :focus-visible) {
+  z-index: 2;
+  background: transparent;
+}
+.island-marker:is(:hover, :focus-visible) img {
+  scale: 1.12;
+  translate: 0 -3px;
+}
+.island-marker.observatory img {
+  filter: drop-shadow(0 0 8px #86eaff66);
+}
+.island-marker.waypost {
+  --size: 18;
+  bottom: calc(36 * var(--pixel));
+}
+.island-marker.companion {
+  --size: 23;
+}
+.island-marker.companion img {
+  filter: hue-rotate(103deg) drop-shadow(0 0 6px #9feeff9e);
+}
+.island-marker.companion + .companion img {
+  filter: hue-rotate(269deg) drop-shadow(0 0 6px #ffbba2a6);
+  rotate: y 180deg;
+}
+.island-marker.companion + .companion + .companion img {
+  filter: hue-rotate(230deg) drop-shadow(0 0 6px #fd88eeaa);
+  rotate: none;
+}
+.companion[data-status="running"] img {
+  animation: hop 1.6s infinite;
+}
+.companion:is([data-status="paused"], [data-status="sleeping"]) img {
+  opacity: 0.85;
+}
+.companion:is(
+    [data-status="error"],
+    [data-status="failed"],
+    [data-status="unknown"]
+  ):before {
+  position: absolute;
+  content: "!";
+  background: #fa7574;
+  color: #210c32;
+  font: bold 11px/16px var(--mono);
+  border-radius: 100%;
+  inset: -4px 0 auto auto;
+  width: 16px;
+  z-index: 1;
+}
+@keyframes hop {
+  0%,
+  45%,
+  100% {
+    transform: translateY(0);
+  }
+  23% {
+    transform: translateY(-6px);
+  }
+}
+.island-label,
+.island-count {
+  position: absolute;
+  background: #1b112e;
+  box-shadow: 0 3px 8px #19053b6e;
+  border: 1px solid #aa9ac461;
+  border-radius: 20px;
+  pointer-events: none;
+}
+.island-count {
+  bottom: 0;
+  right: -5px;
+  min-width: 18px;
+  font: bold 11px/16px var(--mono);
+  color: var(--tint);
+  padding-inline: 4px;
+}
+.island-label {
+  opacity: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(100% + 4px);
+  max-width: min(230px, 42vw);
+  font-size: 12px;
+  padding: 4px 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.island-marker:is(:hover, :focus-visible) .island-label {
+  opacity: 1;
+}
+.waypost .island-label,
+.workshop .island-label {
+  left: 0;
+  transform: none;
+}
+.observatory .island-label {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.island-section {
+  padding: 14px 21px;
+  border-bottom: 1px solid var(--line);
+}
+.island-header,
+.island-board {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.island-header img {
+  image-rendering: pixelated;
+}
+.island-header .tiny {
+  color: var(--lime);
+  padding-inline: 0;
+}
+.island-entry,
+.island-external {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  border: none;
+  border-radius: 6px;
+  padding: 9px;
+  background: none;
+  margin-top: 3px;
+}
+.island-external summary {
+  cursor: pointer;
+}
+.island-external summary small {
+  margin-left: 12px;
+}
+.island-entry .cut {
+  display: block;
+}
+.island-board .island-entry {
+  flex: 1;
+}
+.island-note {
+  font-size: 12px;
+  margin: 14px 21px;
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .island {
+    top: calc(158 * var(--pixel) - 22px);
+  }
+  .island-marker {
+    padding-bottom: 1px;
+  }
+  .island-count {
+    bottom: -6px;
+  }
+  .island-label {
+    top: auto;
+    bottom: calc(100% + 8px);
+  }
+}

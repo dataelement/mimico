@@ -132,6 +132,7 @@ def run(url):
             ).json()
 
         assert snapshot()["agents"][-1]["template"] == "team"
+        assert [bool(a["sample"]) for a in snapshot()["agents"]] == [False, True, False]
         assert any(
             e["kind"] == "feedback"
             and "家庭光储分析" in e["text"]
@@ -151,6 +152,16 @@ def run(url):
         pg.locator('button:text-is("试调用")').click()
         pg.locator("#editor button.primary").click()
         pg.wait_for_selector('dialog pre:has-text("42")')
+        click("close")
+        # A real tool and agent appear on the island. Bundled examples stay out.
+        nav("home")
+        pg.wait_for_selector(".island .workshop")
+        assert pg.locator(".island .companion").count() == 1
+        assert pg.locator(".island .observatory").count() == 0
+        click("island:all")
+        assert "验收员" in pg.inner_text("dialog")
+        assert "计算工具" in pg.inner_text("dialog")
+        assert "家庭光储分析" not in pg.inner_text("dialog")
         click("close")
         nav("chat")
         pg.fill("#msg textarea", "测试接入")

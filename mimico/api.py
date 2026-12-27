@@ -86,7 +86,7 @@ def create(home=None, model=None):
             sandbox=engine.ready,
             max_agents=engine.max_agents,
             max_turns=engine.limit,
-            agents=s.all("""SELECT id,parent,runtime,name,status,ts,task,reason,job,due,seed AS template,wakes,turns,cost,step,result,
+            agents=s.all("""SELECT id,parent,runtime,name,status,ts,task,reason,job,due,seed AS template,wakes,turns,cost,step,result,(notify=-1) AS sample,
             coalesce(json_extract(checkpoint,'$.edits'),0) edits FROM agents ORDER BY rowid"""),
             goals=s.all("SELECT * FROM goals ORDER BY id DESC"),
             events=s.all(
