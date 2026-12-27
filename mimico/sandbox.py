@@ -28,15 +28,26 @@ _MAX_FILE = 16 * 1024 * 1024
 # subreaper so we neither leak zombies nor reap a different worker's children.
 # This trusted helper runs in isolated Python, with no application imports.
 _REAPER = """
-import ctypes, os, signal, sys
+import ctypes, os, signal, sys, time
 prctl = ctypes.CDLL(None).prctl
 if prctl(36, 1, 0, 0, 0) or prctl(1, signal.SIGKILL, 0, 0, 0):
     sys.exit("sandbox subreaper unavailable")
 if os.getppid() != int(sys.argv[1]):
     sys.exit("sandbox parent changed")
+deadline = float(sys.argv[2])
 child = os.fork()
 if not child:
-    os.execv(sys.argv[2], sys.argv[2:])
+    # Keep an independent kernel timer on bwrap's outer monitor. ITIMER_REAL
+    # survives exec but is not inherited by the programs it forks. With
+    # --die-with-parent the namespace is torn down when the monitor exits,
+    # even if the application's pipe reader has been descheduled.
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        os._exit(124)
+    signal.signal(signal.SIGALRM, signal.SIG_DFL)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGALRM})
+    signal.setitimer(signal.ITIMER_REAL, remaining)
+    os.execv(sys.argv[3], sys.argv[3:])
 
 def stop(*_):
     if child:
@@ -55,6 +66,8 @@ while True:
     if pid == child:
         child = None
         code = os.waitstatus_to_exitcode(status)
+        if code == -signal.SIGALRM:
+            code = 124
 sys.exit(code if code >= 0 else 128 - code)
 """
 
@@ -341,7 +354,16 @@ def run(
                 raise OSError("short stdin write")
             os.lseek(inp, 0, os.SEEK_SET)
             args = _command(work_fd, ro_fds, bpf, timeout, command)
-            helper = ["/usr/bin/python3", "-I", "-S", "-c", _REAPER, str(os.getpid())]
+            deadline = time.monotonic() + timeout
+            helper = [
+                "/usr/bin/python3",
+                "-I",
+                "-S",
+                "-c",
+                _REAPER,
+                str(os.getpid()),
+                str(deadline),
+            ]
             with subprocess.Popen(
                 helper + args,
                 stdin=inp,
@@ -352,7 +374,7 @@ def run(
                 cwd="/",
                 pass_fds=(work_fd, *ro_fds, bpf),
             ) as proc:
-                return _capture(proc, timeout)
+                return _capture(proc, deadline - time.monotonic())
     except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
         return {"code": 125, "stdout": "", "stderr": f"sandbox unavailable: {exc}"}
 

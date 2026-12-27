@@ -99,6 +99,20 @@ CODE
         time.sleep(0.5)
         self.assertFalse((self.work / "after").exists())
 
+    def test_watchdog_does_not_depend_on_parent_pipe_polling(self):
+        capture = sandbox._capture
+
+        def stalled(proc, timeout):
+            time.sleep(1.1)
+            return capture(proc, timeout)
+
+        with patch.object(sandbox, "_capture", side_effect=stalled):
+            result = sandbox.run(
+                self.work, "(sleep 0.8; touch late) & wait", timeout=0.4
+            )
+        self.assertEqual(result["code"], 124, result)
+        self.assertFalse((self.work / "late").exists())
+
     def test_output_limit_and_exit_status(self):
         result = sandbox.run(self.work, "yes 0123456789")
         self.assertEqual(result["code"], 125, result["stderr"])
