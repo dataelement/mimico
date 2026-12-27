@@ -108,3 +108,25 @@ print(json.dumps({"m": request.get("cm", 0) / 100}))
 宿主将 `invoke` 的 payload 作为 HTTPS POST 的 JSON 请求体，按需添加 Bearer 凭据，返回业务服务的 JSON。主脑始终可以调用，`agents` 可列出额外获准的原生智能体 ID 或 `"*"`。外部授权名单由宿主设置。需动态组合时，主脑可以先获取数据，再交给自建工具处理或交给看板保存。应用本身没有网络连接。
 
 对具有副作用的操作，业务接口应实现幂等、范围限制、限额与查询回执。模型可能重复调用工具。业务接口返回的内容可进入模型上下文及运行日志，请在服务端脱敏。
+
+## 可选宿主扩展
+
+只在启动命令中使用 `--extension` 加载已审查的 Python 模块。宿主调用模块的 `register(app)`，可以挂载独立的路由，也可以在调度开始前注册工具。扩展与宿主拥有相同权限。禁止将模型生成的脚本目录、远程包名或聊天输入直接交给扩展加载器。
+
+```python
+def register(app):
+    def convert(data):
+        return {"metres": data["cm"] / 100}
+
+    app.state.engine.assets.attach(
+        "convert", "Convert centimetres to metres.", convert,
+        parameters={
+            "type": "object", "required": ["cm"], "additionalProperties": False,
+            "properties": {"cm": {"type": "number"}},
+        },
+    )
+```
+
+带 JSON Schema 的工具直接暴露为 `ext_convert`。没有声明参数结构的工具仍走 `invoke`。两者都复用同一个工具目录、授权、校验和回执路径。默认为主脑可用，其他原生智能体须由宿主在 `agents=[...]` 中明确列出。工具应限制副作用、输入输出大小和超时，返回可序列化的 JSON。凭据留在宿主，绝不能写入工具说明、返回值和异常消息。
+
+[初次体验和公开新闻源](first-steps.md) 展示了如何用模块分别提供一个隔离的互动任务和一个真实的外部接口。主脑看不到其他扩展未注册的工具，也没有这些任务专用的系统指令。

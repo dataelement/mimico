@@ -30,7 +30,7 @@ class Action(BaseModel):
     grant: bool = True
 
 
-def create(home=None, model=None):
+def create(home=None, model=None, *, extensions=()):
     base = Path(home or os.getenv("MIMICO_HOME", ROOT / ".var"))
     template = os.getenv("MIMICO_TEMPLATE") or os.getenv("MIMICO_SEED", "default")
     engine = Engine(base, model or configured(), template=template)
@@ -97,6 +97,7 @@ def create(home=None, model=None):
         now = time.time()
         return dict(
             time=now,
+            start_page=getattr(app.state, "start_page", None),
             contact=latest("contact", now),
             expression=latest("expression", now),
             model=getattr(engine.model, "model", None),
@@ -186,5 +187,8 @@ def create(home=None, model=None):
                 raise ValueError("请输入完整源代码信息") from None
         raise HTTPException(404)
 
+    # Only the host chooses which code runs outside the agent sandbox.
+    for register in extensions:
+        register(app)
     app.mount("/", StaticFiles(directory=ROOT / "web", html=True))
     return app

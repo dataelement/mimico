@@ -1,5 +1,6 @@
 // Source keys are Simplified Chinese. Columns are English, Japanese, Spanish and French.
 export const strings = {
+  初次体验: ["First steps", "はじめに", "Primeros pasos", "Premiers pas"],
   此刻: ["Now", "いま", "Ahora", "Maintenant"],
   最近进展: [
     "Recent activity",

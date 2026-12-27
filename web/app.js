@@ -287,6 +287,11 @@ function languageMenu() {
       "</div>",
   );
 }
+function startLink() {
+  return state.start_page
+    ? `<a class="row" href="${esc(state.start_page)}">${ic("play")}<span class="grow">${t("初次体验")}</span>${ic("next", 15)}</a>`
+    : "";
+}
 function menu() {
   const links = (keys) =>
     keys
@@ -297,7 +302,7 @@ function menu() {
       .join("");
   modal(
     t("更多"),
-    `<div class="menu-list">${links(["goals", "activity", "board", "examples", "chat", "log"])}<h3>${t("管理")}</h3>${links(["agents", "brain", "tools", "settings"])}</div>`,
+    `<div class="menu-list">${links(["goals", "activity", "board", "examples", "chat", "log"])}${startLink()}<h3>${t("管理")}</h3>${links(["agents", "brain", "tools", "settings"])}</div>`,
   );
 }
 function rootMenu() {
@@ -1034,7 +1039,7 @@ function settings() {
       [t("模型"), state.model || t("未配置")],
       [t("运行状态"), statusNow()],
     ])}
- <details class="fold"><summary>${t("模型接入说明")}</summary>
+ ${startLink()}<details class="fold"><summary>${t("模型接入说明")}</summary>
  <p class="pad sub">${t("在服务器上设置 MIMICO_MODEL、OPENAI_BASE_URL、OPENAI_API_KEY，或用 MIMICO_GGUF 指定本地 Qwen3 文件。修改后重启服务即可生效。")}</p></details>
  <div class="row">${btn(t("连接外部设备"), "devices", "tiny", "device")}</div></div>
  <details id="advanced-settings" class="card fold"><summary>${t("高级设置")}</summary>
@@ -1169,6 +1174,22 @@ async function refresh(force = false) {
     watching && JSON.stringify(watched(state)) !== JSON.stringify(watched(s));
   $("#network").textContent = "";
   fingerprint = f;
+  if (
+    !state &&
+    s.start_page &&
+    !location.hash &&
+    !s.goals.length &&
+    !s.agents[0].wakes
+  ) {
+    try {
+      if (!localStorage.getItem("mimico.visited")) {
+        location.replace(s.start_page);
+        return;
+      }
+    } catch {
+      /* No storage: the menu always offers the guide. */
+    }
+  }
   state = localizedState(s);
   root = s.agents[0];
   assets = s.assets.filter((a) => a.active);

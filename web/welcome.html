@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#100b20" />
+    <title>Mimico</title>
+    <link rel="icon" href="art/avatar.svg" />
+    <link rel="stylesheet" href="welcome.css" />
+  </head>
+  <body>
+    <header>
+      <a href="/#home" id="logo"><img src="art/wordmark.svg" alt="Mimico" /></a>
+      <div>
+        <select id="lang"></select
+        ><a id="skip" href="/#home"></a>
+      </div>
+    </header>
+    <main>
+      <section>
+        <img class="bean" alt="" src="art/avatar.svg" />
+        <div role="status" id="load">···</div>
+        <div id="step"></div>
+        <div id="error" role="alert"></div>
+      </section>
+    </main>
+    <script type="module" src="welcome.js"></script>
+  </body>
+</html>

@@ -1,6 +1,7 @@
 """Single-instance entry point."""
 
 import argparse
+import importlib
 import os
 from pathlib import Path
 
@@ -20,6 +21,13 @@ def main():
         action="store_true",
         help="Install the bundled simulated dashboards",
     )
+    p.add_argument(
+        "--extension",
+        action="append",
+        default=[],
+        metavar="MODULE",
+        help="Trusted Python module with register(app); repeat to load more",
+    )
     args = p.parse_args()
     if args.gguf:
         if not args.gguf.is_file():
@@ -27,7 +35,9 @@ def main():
         os.environ["MIMICO_GGUF"] = str(args.gguf.resolve())
     if args.label:
         os.environ["MIMICO_LOCAL_NAME"] = args.label
-    app = create()
+    app = create(
+        extensions=[importlib.import_module(name).register for name in args.extension]
+    )
     engine = app.state.engine
     if args.examples:
         from .store import ROOT

@@ -48,7 +48,8 @@ class LocalModel:
                 + "\n"
             )
             p.stdin.flush()
-            if not select.select([p.stdout], [], [], 240)[0]:
+            # A cold CPU sidecar has to evaluate the entire native tool catalog.
+            if not select.select([p.stdout], [], [], 450)[0]:
                 self.close()
                 raise TimeoutError("本地推理超时")
             response = json.loads(p.stdout.readline())

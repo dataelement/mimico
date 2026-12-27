@@ -650,10 +650,14 @@ class Engine:
         )
 
     def tool(self, aid, name, args, clm):
+        if name.startswith("ext_"):
+            return self.assets.invoke(aid, name[4:], args)
         if name in ("contact_human", "express"):
             # Outbound console events never enter an agent's inbox.
             kind = "contact" if name == "contact_human" else "expression"
-            detail = {"frames": args.get("frames", [])} if kind == "expression" else None
+            detail = (
+                {"frames": args.get("frames", [])} if kind == "expression" else None
+            )
             event_id = self.s.log(aid, kind, args["text"], detail)
             return {"event_id": event_id}
         if name == "bash":

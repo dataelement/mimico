@@ -47,13 +47,6 @@ def schema(agent, team, catalog):
             reason="string",
         ),
         spec(
-            "goal",
-            "Add a subgoal (title), or complete an existing goal (id and result).",
-            title="string?",
-            id="integer?",
-            result="string?",
-        ),
-        spec(
             "source",
             "Read versioned source. Your own agent loop is runtime-" + agent + ".",
             name="string",
@@ -72,6 +65,15 @@ def schema(agent, team, catalog):
         spec("restore", "Restore a program version by id.", version="integer"),
     ]
     if agent == "root":
+        items.append(
+            spec(
+                "goal",
+                "Add a subgoal (title), or complete an existing goal (id and result).",
+                title="string?",
+                id="integer?",
+                result="string?",
+            )
+        )
         contact = spec(
             "contact_human",
             "Send a note or question to the human. Replies arrive as feedback.",
@@ -90,13 +92,28 @@ def schema(agent, team, catalog):
             items=dict(type="string", pattern="^[0-9a-fA-F]{36}$", maxLength=36),
         )
         items += [contact, expression]
+    # Typed adapters use the provider's native schema. Keep arbitrary JSON
+    # payloads on the shared invoke tool for existing programs.
+    for cap in catalog:
+        if cap.get("parameters"):
+            items.append(
+                dict(
+                    type="function",
+                    function=dict(
+                        name="ext_" + cap["name"],
+                        description=cap["description"],
+                        parameters=cap["parameters"],
+                    ),
+                )
+            )
+    catalog = [cap for cap in catalog if not cap.get("parameters")]
     if catalog:
         items.append(
             spec(
                 "invoke",
                 "Execute capability with JSON input. "
                 + "; ".join(x["name"] + ": " + x["description"] for x in catalog),
-                name="string",
+                name=dict(type="string", enum=[cap["name"] for cap in catalog]),
                 payload="object",
             )
         )

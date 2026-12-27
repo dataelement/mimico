@@ -37,6 +37,29 @@ class Assets:
                     raise ValueError("环境工具与本地程序名称冲突")
                 self.external[name] = spec
 
+    def attach(self, name, description, handler, *, agents=(), parameters=None):
+        """Register a trusted host function before the scheduler starts."""
+        valid(name)
+        if (
+            name in self.external
+            or name.startswith("runtime-")
+            or self.s.all("SELECT 1 FROM versions WHERE name=?", name)
+        ):
+            raise ValueError("环境工具与本地程序名称冲突")
+        if (
+            not callable(handler)
+            or not isinstance(description, str)
+            or not description.strip()
+        ):
+            raise ValueError("Invalid tool")
+        self.external[name] = dict(
+            name=name,
+            description=description,
+            handler=handler,
+            agents=list(agents),
+            parameters=parameters,
+        )
+
     def live(self, name):
         return self.s.one("SELECT * FROM versions WHERE name=? AND active=1", name)
 
@@ -61,7 +84,12 @@ class Assets:
             actor,
         )
         return rows + [
-            dict(name=k, kind="environment", description=v["description"])
+            dict(
+                name=k,
+                kind="environment",
+                description=v["description"],
+                parameters=v.get("parameters"),
+            )
             for k, v in self.external.items()
             if actor == "root"
             or actor in v.get("agents", [])
@@ -124,6 +152,8 @@ class Assets:
                 spec = self.external[name]
                 if name not in [r["name"] for r in self.catalog(actor)]:
                     raise ValueError("无权调用外部工具")
+                if callable(spec.get("handler")):
+                    return spec["handler"](payload)
                 # Configured only by the host. URLs and credentials never enter the sandbox.
                 import os
 
