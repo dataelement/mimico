@@ -21,8 +21,23 @@ from .relay import Relay
 from .store import ROOT, Store, dump
 
 
-def seeds():
-    return {p.stem: json.loads(p.read_text()) for p in (ROOT / "seeds").glob("*.json")}
+def templates():
+    return {
+        p.stem: json.loads(p.read_text())
+        for p in sorted((ROOT / "templates").glob("*.json"))
+    }
+
+
+# Legacy integration scripts may still import this name.
+seeds = templates
+
+
+def _template_name(template, seed):
+    if template is not None and seed is not None and template != seed:
+        raise ValueError("模板参数不一致")
+    return (
+        template if template is not None else (seed if seed is not None else "default")
+    )
 
 
 def concise(e):
@@ -38,7 +53,8 @@ def concise(e):
 
 
 class Engine:
-    def __init__(self, home, model=None, seed="default"):
+    def __init__(self, home, model=None, template=None, *, seed=None):
+        template = _template_name(template, seed)
         self.s = Store(home)
         self.lock = (self.s.home / "lock").open("a")
         fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -59,7 +75,7 @@ class Engine:
             self.spawn(
                 "Mimico",
                 "Follow human goals and feedback. Report outcomes truthfully.",
-                seed=seed,
+                template=template,
                 parent=None,
             )
         # Never replay an interrupted external action without reconciliation.
@@ -79,7 +95,7 @@ class Engine:
             return
         a = self.s.agent("root")
         try:
-            profile = seeds()[a["seed"]]
+            profile = templates()[a["template"]]
             # Match the first two native CLM messages without reading past activity.
             prefix = self._new_context(a, profile).messages
             tools = protocol.schema(
@@ -110,32 +126,41 @@ class Engine:
         name,
         task,
         runtime="native",
-        seed="default",
+        template=None,
         parent="root",
         *,
         sample=None,
+        seed=None,
     ):
+        template = _template_name(template, seed)
+        profiles = templates()
         if (
             runtime not in ("native", "codex", "claude", "deepseek-harness")
-            or seed not in seeds()
+            or template not in profiles
         ):
-            raise ValueError("不支持的运行环境或 Seed")
+            raise ValueError("不支持的运行环境或模板")
         if not task.strip() or not name.strip() or len(task) > 6000 or len(name) > 80:
             raise ValueError("请填写名称和任务")
         if runtime == "deepseek-harness" and not self.dsh:
             raise ValueError("DeepSeek Harness 未配置")
         aid = uuid.uuid4().hex[:12] if parent else "root"
         with self.create_lock:
-            if parent and not seeds()[self.s.agent(parent)["seed"]]["agents"]:
-                raise ValueError("此 Seed 未启用多智能体")
+            # Only the console's explicit workflow action can select a bundled
+            # example. This does not give the parent a spawn tool.
+            if (
+                parent
+                and not sample
+                and not profiles[self.s.agent(parent)["template"]]["agents"]
+            ):
+                raise ValueError("此模板未启用多智能体")
             if (
                 len(self.s.all("SELECT id FROM agents WHERE status!='stopped'"))
                 >= self.max_agents
             ):
                 raise ValueError("已达到智能体数量上限")
             if runtime == "native":
-                profile = seeds()[seed]
-                script = ROOT / "seeds" / profile.get("program", "brain.py")
+                profile = profiles[template]
+                script = ROOT / "templates" / profile.get("program", "brain.py")
                 if sample:
                     script = ROOT / "examples" / valid(sample) / "workflow.py"
                 source = script.read_text()
@@ -158,7 +183,7 @@ class Engine:
                 name,
                 parent,
                 runtime,
-                seed,
+                template,
                 task,
                 "idle",
                 time.time(),
@@ -184,7 +209,7 @@ class Engine:
         if not self.s.all("SELECT 1 FROM versions WHERE name=? AND active=1", key):
             self.assets.example(key)
         return self.spawn(
-            meta["title"] + " · 示例", meta["goal"], seed="minimal", sample=key
+            meta["title"] + " · 示例", meta["goal"], template="minimal", sample=key
         )
 
     @staticmethod
@@ -209,7 +234,7 @@ class Engine:
             raise ValueError("消息为空或过长")
         with self.s.db(True) as db:
             self._queue(db, aid, text, sender)
-            self.s.log(
+            event_id = self.s.log(
                 aid,
                 "feedback" if sender == "human" else "message",
                 text,
@@ -217,7 +242,7 @@ class Engine:
                 db,
             )
         self.signal.set()
-        return {"queued": True}
+        return {"queued": True, "event_id": event_id}
 
     def goal(self, actor="human", title=None, id=None, result="", status="done"):
         if actor != "human" and actor != "root":
@@ -398,7 +423,11 @@ class Engine:
 
     def _claim(self, aid):
         with self.s.db(True) as db:
-            a = dict(db.execute("SELECT * FROM agents WHERE id=?", (aid,)).fetchone())
+            a = dict(
+                db.execute(
+                    "SELECT *, seed AS template FROM agents WHERE id=?", (aid,)
+                ).fetchone()
+            )
             if a["active"] or a["status"] in ("paused", "stopped", "error") or a["job"]:
                 return None, None
             events = [
@@ -482,7 +511,7 @@ class Engine:
 
     def native(self, a, events):
         aid = a["id"]
-        profile = seeds()[a["seed"]]
+        profile = templates()[a["template"]]
         clm = self._new_context(a, profile)
         if a["checkpoint"]:
             clm.restore(json.loads(a["checkpoint"]))

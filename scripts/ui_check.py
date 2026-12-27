@@ -41,44 +41,103 @@ def run(url):
             pg.locator('[data-cmd="' + cmd + '"]:visible').first.click()
 
         def nav(key):
-            pg.locator('aside a[href="#' + key + '"]').click()
+            if key in ("goals", "board", "home", "chat"):
+                pg.locator('#bar a[href="#' + key + '"]').last.click()
+            else:
+                click("menu")
+                pg.locator('dialog a[href="#' + key + '"]').click()
+            pg.wait_for_function("key=>document.body.dataset.page===key", arg=key)
 
         def submit():
             pg.locator("#editor button.primary").click()
             pg.locator("dialog").wait_for(state="hidden")
 
         pg.wait_for_selector(".hero")
-        click("goal")
-        pg.fill("#editor textarea", "在测试环境里核实目标保存")
-        submit()
+        assert len(pg.locator("nav a").all()) == 3
+        assert not any(
+            word in pg.locator("body").inner_text()
+            for word in ["Template", "模板", "Seed", "Tokens", "Native", "API"]
+        )
+        pg.fill("#direction", "在测试环境里核实目标保存")
+        pg.locator("#intention button").click()
         pg.wait_for_selector('[data-cmd="goalitem:1"]')
         click("goalitem:1")
         pg.wait_for_selector('dialog pre:has-text("已收到反馈")')
         click("status:1:done")
         pg.wait_for_selector("text=已完成")
+        pg.fill("#direction", "保留草稿")
+        pg.locator("button.watch").first.click()
+        pg.wait_for_selector(".player")
+        click("seek:1")
+        pg.wait_for_selector('#frame p:has-text("已收到反馈")')
+        click("seek:-1")
+        pg.wait_for_selector('#frame p:has-text("核实目标保存")')
+        pg.locator('#frame [data-cmd^="remark:"]').click()
+        pg.wait_for_selector("#editor textarea")
+        click("close")
+        click("exitplay")
+        assert pg.locator("#direction").input_value() == "保留草稿"
+        nav("settings")
+        assert "Template" not in pg.locator("body").inner_text()
+        pg.locator("#advanced-settings>summary").click()
+        pg.locator("#advanced-settings details>summary").click()
+        pg.wait_for_selector("text=主脑使用中")
         nav("examples")
         for idx, key in enumerate(("media", "portfolio", "solar")):
             click("example:" + key)
             pg.wait_for_selector('[data-cmd^="open:"]')
-            pg.locator(".appcard").nth(idx).locator('[data-cmd^="open:"]').click()
+            pg.locator(".appcard").nth(idx).locator('.cover[data-cmd^="open:"]').click()
             frame = pg.frame_locator("iframe")
             frame.locator("button").first.wait_for()
             pg.wait_for_function("!!document.querySelector('iframe')")
             pg.wait_for_timeout(750)
             print("dashboard", key, frame.locator("body").inner_text()[:130])
             assert "加载失败" not in frame.locator("body").inner_text()
+            if key == "solar":
+                # Select actual text in the isolated app. Only the explicit
+                # quote action may change the feedback draft.
+                frame.locator("h1").select_text()
+                pg.wait_for_selector("[data-cite]")
+                assert pg.locator("#board-note input").input_value() == ""
+                pg.locator("[data-cite]").click()
+                quote = pg.locator("#board-note input").input_value()
+                assert "「家庭光储分析」" in quote
+                pg.fill("#board-note input", quote + "请比较储能方案")
+                pg.locator("#board-note button.send").click()
+                pg.wait_for_selector('.updates:has-text("已收到反馈")')
+                assert frame.locator("button").first.is_visible()
             click("close")
         click("workflow:solar")
-        submit()
-        pg.locator('div.row:has-text("家庭光储分析 · 示例")').first.click()
+        pg.locator("#editor button.primary").click()
         pg.wait_for_selector('dialog pre:has-text("推荐 8 kWh")')
         click("close")
         nav("agents")
         click("spawn")
+        assert not pg.locator("select[name=template]").is_visible()
+        assert not pg.locator("select[name=runtime]").is_visible()
+        pg.locator("#editor summary").click()
+        assert pg.locator("select[name=template]").input_value() == "default"
+        pg.select_option("select[name=runtime]", "codex")
+        assert not pg.locator("select[name=template]").is_visible()
+        pg.select_option("select[name=runtime]", "native")
+        pg.select_option("select[name=template]", "team")
         pg.fill('[name="name"]', "验收员")
         pg.fill('[name="text"]', "检查这次活动")
         submit()
         pg.wait_for_selector("text=验收员")
+
+        def snapshot():
+            return pg.request.get(
+                url + "/api/state", headers={"X-Mimico": "console"}
+            ).json()
+
+        assert snapshot()["agents"][-1]["template"] == "team"
+        assert any(
+            e["kind"] == "feedback"
+            and "家庭光储分析" in e["text"]
+            and "请比较储能方案" in e["text"]
+            for e in snapshot()["events"]
+        )
         nav("brain")
         click("context:root")
         pg.wait_for_selector("text=受保护", state="attached")
@@ -113,11 +172,22 @@ def run(url):
             ]:
                 pg.goto(url + "/#" + k)
                 pg.wait_for_function(
-                    "document.querySelector('nav a.active,.footlink.active')?.hash===location.hash"
+                    "document.body.dataset.page===location.hash.slice(1)"
                 )
                 assert pg.evaluate(
                     "document.documentElement.scrollWidth<=innerWidth+1"
                 ), (width, k)
+        nav("home")
+        click("menu")
+        click("close")
+        click("statusmenu")
+        pg.wait_for_selector('dialog [data-cmd="pause:root"]')
+        click("close")
+        nav("board")
+        click("buildboard")
+        pg.fill("#editor textarea", "展示最近一个月的温度曲线")
+        submit()
+        pg.wait_for_selector("text=展示最近一个月的温度曲线")
         b.close()
         assert not errors, errors
         print(

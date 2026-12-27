@@ -85,7 +85,7 @@ def schema(agent, team, catalog):
                 name="string",
                 task="string",
                 runtime="native|codex|claude|deepseek-harness",
-                seed="string?",
+                template="string?",
             ),
             spec("agents", "List agent status, IDs and latest results."),
             spec(
@@ -109,6 +109,12 @@ def schema(agent, team, catalog):
 
 
 def check(items, name, args):
+    # Older saved loops still emit spawn(seed=...). Only advertise template.
+    if name == "spawn" and isinstance(args, dict) and "seed" in args:
+        args = args.copy()
+        if "template" in args and args["template"] != args["seed"]:
+            raise ValueError("模板参数不一致")
+        args["template"] = args.pop("seed")
     for item in items:
         if name == item["function"]["name"]:
             try:

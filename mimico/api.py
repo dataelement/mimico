@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from .engine import Engine, seeds
+from .engine import Engine, templates
 from .providers import configured
 from .store import ROOT
 
@@ -22,7 +22,8 @@ class Action(BaseModel):
     text: str = Field(default="", max_length=16000)
     name: str = ""
     runtime: str = "native"
-    seed: str = "default"
+    template: str | None = None
+    seed: str | None = None  # legacy spawn requests
     id: int | None = None
     status: str = ""
     payload: dict = Field(default_factory=dict)
@@ -31,7 +32,8 @@ class Action(BaseModel):
 
 def create(home=None, model=None):
     base = Path(home or os.getenv("MIMICO_HOME", ROOT / ".var"))
-    engine = Engine(base, model or configured(), os.getenv("MIMICO_SEED", "default"))
+    template = os.getenv("MIMICO_TEMPLATE") or os.getenv("MIMICO_SEED", "default")
+    engine = Engine(base, model or configured(), template=template)
     s = engine.s
 
     @asynccontextmanager
@@ -80,11 +82,11 @@ def create(home=None, model=None):
             time=time.time(),
             model=getattr(engine.model, "model", None),
             harness=engine.dsh,
-            seed=seeds(),
+            templates=templates(),
             sandbox=engine.ready,
             max_agents=engine.max_agents,
             max_turns=engine.limit,
-            agents=s.all("""SELECT id,parent,runtime,name,status,ts,task,reason,job,due,seed,wakes,turns,cost,step,result,
+            agents=s.all("""SELECT id,parent,runtime,name,status,ts,task,reason,job,due,seed AS template,wakes,turns,cost,step,result,
             coalesce(json_extract(checkpoint,'$.edits'),0) edits FROM agents ORDER BY rowid"""),
             goals=s.all("SELECT * FROM goals ORDER BY id DESC"),
             events=s.all(
@@ -137,7 +139,9 @@ def create(home=None, model=None):
         if act in ("pause", "resume", "wake", "stop"):
             return engine.control(b.agent, act)
         if act == "spawn":
-            return engine.spawn(b.name, b.text, b.runtime, b.seed)
+            return engine.spawn(
+                b.name, b.text, b.runtime, template=b.template, seed=b.seed
+            )
         if act == "workflow":
             return engine.example_run(b.name)
         if act == "example":

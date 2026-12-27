@@ -1,29 +1,37 @@
 <!doctype html>
 <html lang="zh-CN">
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Mimico · 控制台</title>
-  <link rel="icon" href="art/avatar.svg" />
-  <link rel="stylesheet" href="style.css" />
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0c0a1b" />
+    <title>Mimico</title>
+    <link rel="icon" href="art/avatar.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="scene.css" />
+  </head>
   <body>
-    <div id="backdrop" data-cmd="menu"></div>
-    <aside>
-      <a href="#home" class="brand"
-        ><img alt="" src="art/avatar.svg" /><img
-          alt="mimico"
-          src="art/wordmark.svg"
+    <header id="bar">
+      <a href="#home" class="brand" aria-label="Mimico 首页"
+        ><img alt="mimico" src="art/wordmark.svg"
       /></a>
-      <nav></nav>
-      <div id="sidefoot"></div>
-    </aside>
-    <main>
-      <header>
-        <div class="crumb" id="crumb"></div>
-        <div id="right"></div>
-      </header>
-      <section id="view"><div class="loading">连接主脑中…</div></section>
-    </main>
-    <dialog><div id="modal"></div></dialog>
+      <nav aria-label="主导航">
+        <a href="#home">此刻</a>
+        <a href="#goals">目标</a>
+        <a href="#board">看板</a>
+      </nav>
+      <div id="right">
+        <span id="network" role="status"></span>
+        <a href="#chat" class="round" aria-label="对话" title="对话"></a>
+        <button
+          class="round"
+          aria-label="更多"
+          title="更多 (Ctrl / ⌘ + K)"
+          data-cmd="menu"
+        ></button>
+      </div>
+    </header>
+    <main id="view"><div class="loading">正在连接 Mimico…</div></main>
+    <dialog aria-labelledby="dialog-title"><div id="modal"></div></dialog>
     <div role="status" id="toast"></div>
     <script type="module" src="app.js"></script>
   </body>

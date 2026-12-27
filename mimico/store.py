@@ -87,7 +87,8 @@ class Store:
         ).lastrowid
 
     def agent(self, aid):
-        return self.one("SELECT * FROM agents WHERE id=?", aid)
+        # Keep the original column so existing installations can upgrade in place.
+        return self.one("SELECT *, seed AS template FROM agents WHERE id=?", aid)
 
     def setting(self, key, default=None):
         rows = self.all("SELECT value FROM settings WHERE key=?", key)

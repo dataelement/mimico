@@ -1,3 +1,4 @@
+import { stories, stepText, stepName } from "./story.js";
 const $ = (q) => document.querySelector(q),
   dlg = $("dialog");
 const paths = {
@@ -19,7 +20,9 @@ const paths = {
   pause: "M6 4h3v16H6zM15 4h3v16h-3z",
   plus: "M12 5v14M5 12h14",
   x: "M6 6l12 12M6 18L18 6",
-  menu: "M3 5h18M3 12h18M3 19h18",
+  menu: "M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z",
+  chevron: "M6 9l6 6 6-6",
+  prev: "M15 5l-7 7 7 7",
   arrow: "M5 12h14M13 6l6 6-6 6",
   next: "M9 5l7 7-7 7",
   goto: "M6 18L18 6M6 6h12v12",
@@ -62,7 +65,7 @@ const btn = (text, cmd, cls = "", icon = "") =>
 const link = (text, key) =>
   `<a class="btn tiny" href="#${key}">${text} ${ic("next", 14)}</a>`;
 const titles = {
-  home: "总览",
+  home: "此刻",
   board: "业务看板",
   goals: "目标",
   agents: "智能体",
@@ -71,7 +74,7 @@ const titles = {
   log: "时间线",
   chat: "对话",
   examples: "示例库",
-  settings: "运行配置",
+  settings: "设置",
 };
 const statuses = {
   running: "运行中",
@@ -182,7 +185,7 @@ function modal(h, body, wide = false) {
   document.body.append($("#toast"));
   dlg.className = wide ? "wide" : "";
   $("#modal").innerHTML =
-    `<div class="sectionHead"><h2>${esc(h)}</h2><button class="ghost" type="button" aria-label="关闭" data-cmd="close">${ic("x")}</button></div>${body}`;
+    `<div class="sectionHead"><h2 id="dialog-title">${esc(h)}</h2><button class="ghost" type="button" aria-label="关闭" data-cmd="close">${ic("x")}</button></div>${body}`;
   if (!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
 }
@@ -221,28 +224,309 @@ const current = () =>
   Object.hasOwn(titles, location.hash.slice(1))
     ? location.hash.slice(1)
     : "home";
+
 function nav() {
-  const navLink = (k) =>
-    `<a href="#${k}" class="${route === k ? "active" : ""}">${ic(k)}${titles[k]}</a>`;
-  $("nav").innerHTML = [
-    ["工作台", "home", "board", "goals"],
-    ["运行与演化", "brain", "agents", "tools", "log"],
-    ["交互", "chat", "examples"],
-  ]
-    .map(
-      ([h, ...keys]) =>
-        `<div class="navTitle">${h}</div>` + keys.map(navLink).join(""),
-    )
-    .join("");
-  $("#sidefoot").innerHTML =
-    navLink("settings").replace('class="', 'class="footlink ') +
-    `<div class="footnote">MIMICO / v0.1.0</div>`;
-  $("#crumb").innerHTML =
-    `<button id="menu" data-cmd="menu" class="ghost" aria-label="导航">${ic("menu")}</button><span>Mimico</span>${ic("next", 13)}<b>${titles[route]}</b>`;
-  $("#right").innerHTML =
-    `<a href="#settings" class="connection"><i class="dot ${state.model ? "lime" : "orange"}"></i>${esc(state.model || "未配置模型")}</a>` +
-    btn("向主脑反馈", "feedback", "", "feedback");
+  document.body.dataset.page = route;
+  document.querySelectorAll("#bar a").forEach((el) => {
+    const on = el.hash === "#" + route;
+    el.classList.toggle("active", on);
+    if (on) el.setAttribute("aria-current", "page");
+    else el.removeAttribute("aria-current");
+  });
+  const more = $("#right button");
+  more.classList.toggle(
+    "active",
+    !["home", "goals", "board", "chat"].includes(route),
+  );
+  if (!more.firstElementChild) {
+    more.innerHTML = ic("menu", 21);
+    $("#right a").innerHTML = ic("chat", 19);
+  }
 }
+function menu() {
+  const links = (keys) =>
+    keys
+      .map(
+        (key) =>
+          `<a class="row ${key === route ? "here" : ""}" href="#${key}">${ic(key)}<span class="grow">${titles[key]}</span>${ic("next", 15)}</a>`,
+      )
+      .join("");
+  modal(
+    "更多",
+    `<div class="menu-list">${links(["examples", "chat", "log"])}<h3>管理</h3>${links(["agents", "brain", "tools", "settings"])}</div>`,
+  );
+}
+function rootMenu() {
+  modal(
+    "Mimico",
+    `<div class="pad list"><div class="between"><img alt="" src="art/avatar.svg" width="55">${badge(root.status)}</div>
+ <p>${esc(statusText())}</p><div class="actions">${controls(root)}${btn("给我反馈", "feedback", "primary", "feedback")}</div></div>
+ <a href="#brain" class="row">${ic("brain")}<span class="grow">主脑与记忆</span>${ic("next")}</a>`,
+  );
+}
+function statusText() {
+  if (root.status === "paused")
+    return "已经暂停。收到的目标和留言会在继续后处理。";
+  if (root.status === "error")
+    return root.result || "上次工作中断，请先查看详情。";
+  if (root.status === "sleeping")
+    return "下次唤醒时间为 " + fmt(root.due) + "。有新消息时我会提前醒来。";
+  if (["running", "queued"].includes(root.status))
+    return "我正在工作。现在发送的反馈，会在下一步决策前读到。";
+  return "有了新目标或反馈，我就会醒来。";
+}
+function artwork() {
+  return `<div class="scenery" aria-hidden="true"><div class="stars">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i};left:${(i * 37 + 4) % 96}%;top:${(i * 23 + 6) % 62}%"></i>`).join("")}</div><div class="meteor"></div></div>
+ <button class="spirit" data-cmd="feedback" aria-label="给 Mimico 反馈" title="给 Mimico 反馈">
+ <span class="sprite"><img class="wing w1" src="art/wing.svg" alt=""><img class="wing w2" src="art/wing.svg" alt=""><img src="art/${["sleeping", "paused"].includes(root.status) ? "rest" : "avatar"}.svg" alt="" class="bean"></span>
+ <span class="state-glyph" aria-hidden="true">${{ sleeping: "z ᶻ", paused: "Ⅱ", running: "•••", queued: "•••", error: "!" }[root.status] || ""}</span></button>`;
+}
+function covers(a) {
+  const file = state.examples.some((t) => t.id === a.name) ? a.name : "custom";
+  return `<img alt="" class="landscape" src="art/${esc(file)}.svg">`;
+}
+const statusNow = () =>
+  ({
+    idle: "待命中",
+    sleeping: "休息中",
+    paused: "已暂停",
+    running: "工作中",
+    queued: "准备中",
+    error: "需要关注",
+  })[root.status];
+function stageForm() {
+  const busy = ["running", "queued"].includes(root.status);
+  const heading = !state.model
+    ? "先从示例开始吧"
+    : root.status === "error"
+      ? "上次工作中断了"
+      : root.status === "paused"
+        ? "我暂停了一会儿"
+        : busy
+          ? "我正在处理任务"
+          : root.status === "sleeping"
+            ? "我在等下一次唤醒"
+            : "接下来，想做什么？";
+  const caption =
+    root.status === "error"
+      ? btn("查看原因", "statusmenu", "glass", "alert")
+      : busy
+        ? btn("查看进展", "progress", "glass", "log")
+        : root.status === "paused"
+          ? btn("继续工作", "resume:root", "glass", "play")
+          : root.status === "sleeping"
+            ? `<span>下次唤醒 · ${fmt(root.due)}</span>`
+            : "";
+  return `<button class="pulse-status ${color(root.status)}" data-cmd="statusmenu"><i class="dot"></i>Mimico · ${statusNow()}${ic("chevron", 15)}</button>
+ <h1>${heading}</h1>
+ ${state.model ? `<form id="intention"><textarea required rows="1" maxlength="3000" id="direction" aria-label="新目标" placeholder="${busy ? "再给我一个目标…" : "告诉我一个你想实现的目标…"}"></textarea><button class="primary send" aria-label="提交目标" title="提交目标">${ic("arrow", 22)}</button></form>` : `<div class="actions">${btn("查看示例", "page:examples", "primary", "play")}${link("配置模型", "settings")}</div>`}
+ <div class="hints">${caption}${state.model ? btn("试试示例", "page:examples", "glass", "examples") : ""}${btn("给我反馈", "feedback", "glass", "feedback")}</div>`;
+}
+function issue() {
+  const a =
+    state.agents.find(
+      (a) => a.job && (a.status === "unknown" || a.status === "cancelling"),
+    ) ||
+    state.agents.find(
+      (a) => a.parent && ["error", "failed"].includes(a.status),
+    );
+  if (!a) return "";
+  const reason =
+    { unknown: "设备失联，结果待核对", cancelling: "等待设备确认取消" }[
+      a.status
+    ] || "上次任务中断";
+  return `<button class="notice" data-cmd="agent:${a.id}">${ic("alert", 16)}<span class="cut grow">${esc(a.name)} · ${reason}</span>${ic("next", 15)}</button>`;
+}
+let draft = "",
+  activities = [],
+  player = null,
+  autoPlay;
+function recent() {
+  // System check-ins stay available in the log. Prioritize requests and
+  // their results here, even after the agent has scheduled more check-ins.
+  const work = activities.filter(
+    (r) =>
+      !r.timer ||
+      r.steps.some((e) => e.kind === "call" && e.text !== "set_wakeup"),
+  );
+  const active = state.goals.filter(
+    (g) => g.status === "active" && !work.some((r) => r.goalId === g.id),
+  );
+  return (
+    issue() +
+    active
+      .slice(0, 2)
+      .map((g) => goalRows([g]))
+      .join("") +
+    (work
+      .slice(0, 3)
+      .map((r) => {
+        const goal = state.goals.find((g) => g.id === r.goalId),
+          e = r.latest;
+        const ended = e.kind === "answer",
+          failed = e.kind === "error" || e.kind === "interrupted";
+        const status = failed
+          ? "中断"
+          : r.superseded
+            ? "已转入下一轮"
+            : r.entry?.status === "stopped" && !ended
+              ? "已停止"
+              : goal?.status === "paused"
+                ? "已暂停"
+                : ended
+                  ? goal?.status === "done"
+                    ? "已完成"
+                    : "有新结果"
+                  : r.entry?.status === "paused"
+                    ? "已暂停"
+                    : e.kind === "tool"
+                      ? "收到结果"
+                      : "进行中";
+        const action = goal ? "goalitem:" + goal.id : "event:" + e.id;
+        return `<article class="entry">
+   <div class="meta"><span class="${failed ? "danger" : ended ? "lime" : "purple"}">${ic(failed ? "alert" : ended ? "check" : "clock", 15)}${status}</span><time>${fmt(e.ts)}</time></div>
+   <button data-cmd="${action}" class="story-link"><h3 class="clamp">${esc(goal?.title || r.title)}</h3>
+   <p class="clamp">${esc(ended || failed ? e.text : stepName(e))}</p></button>
+   <div class="quick">${btn("回放过程", "replay:" + r.id, "watch", "play")}
+   ${r.app ? btn("打开看板", "open:" + r.app.id, "tiny", "goto") : ""}
+   ${btn("反馈", "remark:" + e.id, "tiny", "feedback")}</div>
+  </article>`;
+      })
+      .join("") ||
+      (!active.length
+        ? `<div class="intro">${ic("log", 23)}<div><h3>还没有工作记录</h3><p class="sub">给我一个目标，或先运行一个示例。这里可以回看每一步。</p>${link("选择示例", "examples")}</div></div>`
+        : ""))
+  );
+}
+function home() {
+  activities = stories(state);
+  const apps = assets.filter((a) => a.kind === "app");
+  return `<section class="hero" data-mode="${root.status}">${artwork()}
+ <div class="stage"><div class="focus" id="focus">${player ? playerShell() : stageForm()}</div></div></section>
+ <div class="digest">
+ <section id="progress"><div class="section-title"><h2>最近进展</h2>${link("全部记录", "log")}</div>${recent()}</section>
+ <section><div class="section-title"><h2>业务看板</h2>${link("全部看板", "board")}</div>
+ <div class="shelf">${
+   apps
+     .slice(0, 4)
+     .map(
+       (a) =>
+         `<button data-cmd="open:${a.id}" class="shelf-item">${covers(a)}<span class="grow"><strong class="cut">${esc(a.title)}</strong><small>${state.examples.some((x) => x.id === a.name) ? "模拟数据" : esc(agent(a.owner)?.name || "Mimico")}</small></span>${ic("goto", 17)}</button>`,
+     )
+     .join("") ||
+   `<div class="intro">${ic("board", 24)}<div><h3>想跟踪什么变化？</h3><p class="sub">告诉我想看的数据，我可以为你搭建看板。</p>${btn("描述看板", "buildboard", "tiny", "plus")}</div></div>`
+ }</div></section>
+ </div>`;
+}
+
+function bindHome() {
+  if (player) {
+    showFrame();
+    return;
+  }
+  const form = $("#intention");
+  if (!form) return;
+  const field = $("#direction");
+  const fit = () => {
+    field.style.height = "auto";
+    field.style.height = Math.min(115, field.scrollHeight) + "px";
+  };
+  field.addEventListener("input", fit);
+  field.addEventListener("keydown", (e) => {
+    if (
+      e.key === "Enter" &&
+      !e.shiftKey &&
+      !e.isComposing &&
+      e.keyCode !== 229
+    ) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (field.readOnly || !field.value.trim()) return;
+    field.readOnly = true;
+    try {
+      await api("action/goal", { text: field.value });
+      field.value = "";
+      draft = "";
+      toast(
+        root.status === "paused"
+          ? "目标已保存，继续工作后会处理"
+          : "目标已交给 Mimico",
+      );
+      await refresh(true);
+      if (route === "home")
+        $("#progress")?.scrollIntoView({ block: "nearest" });
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      field.readOnly = false;
+    }
+  });
+}
+
+function playerShell() {
+  const { run, step } = player;
+  return `<div class="player">
+ <div class="between"><strong>${ic("clock", 16)} 过程回放</strong>${btn("回到此刻", "exitplay", "glass", "x")}</div>
+ <div id="frame"></div>
+ <div class="playbar"><button class="ghost" data-cmd="playpause" aria-label="播放或暂停"></button>
+ <input aria-label="回放进度" type="range" min="0" max="${run.steps.length - 1}" value="${step}">
+ <span id="fraction"></span><button class="ghost" aria-label="上一步" data-cmd="seek:-1">${ic("prev", 16)}</button><button class="ghost" aria-label="下一步" data-cmd="seek:1">${ic("next", 16)}</button></div>
+ </div>`;
+}
+function pauseReplay() {
+  clearTimeout(autoPlay);
+  if (player) player.playing = false;
+}
+function showFrame() {
+  clearTimeout(autoPlay);
+  if (!player || !$("#frame")) return;
+  const { run, step, playing } = player;
+  const item = run.steps[step],
+    last = step === run.steps.length - 1;
+  const range = $(".playbar input");
+  range.value = step;
+  range.oninput = () => {
+    pauseReplay();
+    player.step = Number(range.value);
+    showFrame();
+  };
+  if (last) pauseReplay();
+  $('[data-cmd="playpause"]').innerHTML = ic(
+    player.playing ? "pause" : "play",
+    17,
+  );
+  $("#fraction").textContent = step + 1 + " / " + run.steps.length;
+  $(".hero").dataset.mode = last ? "idle" : "running";
+  const frame = $("#frame");
+  frame.innerHTML = `<div class="meta"><span>${fmt(item.ts)}</span><span>${esc(run.entry?.name)}</span></div>
+ <h2>${esc(stepName(item))}</h2><p></p><div class="quick">${btn("详情", "event:" + item.id, "glass", "goto")}${btn("针对这一步反馈", "remark:" + item.id, "glass", "feedback")}</div>`;
+  const copy = frame.querySelector("p");
+  copy.textContent = stepText(item);
+  if (["call", "tool", "warning"].includes(item.kind))
+    api("events/" + item.id)
+      .then((v) => {
+        copy.textContent = stepText(item, JSON.parse(v.detail));
+      })
+      .catch(() => {});
+  if (playing && !last)
+    autoPlay = setTimeout(() => {
+      if (player) {
+        player.step++;
+        showFrame();
+      }
+    }, 3000);
+}
+function goReplay(run) {
+  pauseReplay();
+  player = { run, step: 0, playing: true };
+  window.scrollTo(0, 0);
+  render();
+}
+
 function eventList(rows) {
   return `<div class="timeline">${
     rows
@@ -291,77 +575,107 @@ function controls(a) {
     (a.parent ? btn(a.job ? "请求取消" : "停止", "stop:" + a.id, "danger") : "")
   );
 }
-function home() {
-  const active = state.goals.filter((g) => g.status === "active"),
-    apps = assets.filter((a) => a.kind === "app");
-  const total = state.agents.reduce((v, a) => v + a.cost, 0);
-  const stats = [
-    ["goals", "进行中目标", active.length, "lime"],
-    [
-      "agents",
-      "智能体",
-      state.agents.filter((a) => a.status !== "stopped").length,
-      "purple",
-    ],
-    ["board", "业务看板", apps.length, "cyan"],
-    ["tokens", "已用 Tokens", total.toLocaleString(), "orange"],
-  ];
-  return `<div class="hero">${badge(root.status, "主脑 · " + statuses[root.status])}<h1>${{ idle: "Mimico 已就绪", sleeping: "主脑休眠中", running: "Mimico 正在工作", error: "主脑需要关注", paused: "主脑已暂停", queued: "任务已入队" }[root.status] || "Mimico"}</h1><p>${root.due ? "下次唤醒 · " + fmt(root.due) : "An Agent That Builds Itself."}</p><div class="heroActions">${newGoal}${controls(root)}</div></div>
- <div class="stats">${stats.map(([key, text, n, c]) => `<div role="button" tabindex="0" data-cmd="page:${key === "tokens" ? "settings" : key}">${box(key, c)}<div><small>${text}</small><strong class="num">${n}</strong></div><span class="statgo">${ic("goto", 15)}</span></div>`).join("")}</div>
- <div class="columns"><div class="list">
- ${root.result ? `<div class="card pad"><div class="between"><h2 class="cardTitle"><img width="27" src="art/avatar.svg">主脑最新回复</h2>${link("查看对话", "chat")}</div><p class="spaced clamp">${esc(root.result)}</p></div>` : ""}
- <div class="card">${head("goals", link("全部目标", "goals"), "近期目标")}${goalRows(state.goals.slice(0, 3))}</div>
- <div class="card">${head("board", link("查看全部", "board"))}${
-   apps
-     .slice(0, 3)
-     .map(
-       (a) =>
-         `<div role="button" tabindex="0" class="row" data-cmd="open:${a.id}">${box(a.name, theme(a.name))}<div class="grow">${esc(a.title)}</div>${ic("goto", 16)}</div>`,
-     )
-     .join("") ||
-   empty(
-     "board",
-     "还没有业务看板",
-     "让主脑编写应用，或从示例库安装。",
-     link("查看示例", "examples"),
-   )
- }</div></div>
- <div class="card">${head("log", link("全部事件", "log"), "运行动态")}${eventList(state.events.slice(0, 7))}</div></div>`;
-}
-const theme = (n) =>
-  ({ media: "purple", portfolio: "cyan", solar: "orange" })[n] || "lime";
+
 function applications(example = false) {
+  const apps = example
+    ? state.examples
+    : assets.filter((a) => a.kind === "app");
   return (
     title(
       example ? "示例库" : "业务看板",
       example
-        ? "安装独立的前后端应用。示例均在本地运行，使用模拟数据。"
-        : "查看主脑开发的应用，直接操作业务数据并获取反馈。",
+        ? "用模拟数据体验一次完整的任务。"
+        : "打开看板查看进展，或告诉 Mimico 你还想看什么。",
       example
-        ? ""
+        ? link("已添加的看板", "board")
         : link("示例库", "examples") +
-            btn("新建应用", "newapp", "primary", "plus"),
+            btn("让 Mimico 搭建", "buildboard", "primary", "plus"),
     ) +
-    `<div class="grid">${(example
-      ? state.examples
-      : assets.filter((i) => i.kind === "app")
-    )
+    `<div class="grid">${apps
       .map((a) => {
         const name = example ? a.id : a.name,
-          spec = state.examples.find((r) => r.id === name),
-          installed = assets.find((r) => r.name === name);
-        return `<div class="card appcard"><div class="cover ${theme(name)}">${ic(spec ? name : "board")}</div><div class="pad"><div class="between"><h2>${esc(a.title)}</h2>${mono(spec ? "模拟数据" : "v" + a.id)}</div><p class="sub clamp">${esc(spec?.description || a.description)}</p><div class="actions">${installed ? btn("打开看板", "open:" + installed.id, "primary", "goto") : btn("安装示例", "example:" + name, "primary", "plus")}${spec ? btn("作为目标", "goal:" + name, "tiny") : btn("源代码", "version:" + a.id, "tiny")}</div>${example ? btn("运行示例流程", "workflow:" + name, "", "play") : ""}</div></div>`;
+          spec = state.examples.find((x) => x.id === name),
+          installed = assets.find((x) => x.kind === "app" && x.name === name);
+        const cmd = installed ? "open:" + installed.id : "example:" + name;
+        return `<article class="card appcard"><button class="cover" data-cmd="${cmd}" aria-label="${installed ? "打开" : "添加"}${esc(a.title)}">${covers({ name })}</button><div class="pad"><div class="between"><h2>${esc(a.title)}</h2>${spec ? mono("模拟数据") : ""}</div>
+ <p class="sub clamp">${esc(spec?.description || a.description)}</p>
+ <div class="actions">${example ? btn("运行示例", "workflow:" + name, "primary", "play") : ""}${btn(installed ? "打开看板" : "添加看板", cmd, example ? "ghost" : "primary", "goto")}${spec ? btn("作为目标", "goal:" + name, "tiny") : ""}</div></div></article>`;
       })
       .join("")}</div>` +
-    (!example && !assets.some((a) => a.kind === "app")
+    (!apps.length
       ? empty(
           "board",
-          "还没有业务看板",
-          "在示例库里体验第一款应用，或向主脑描述你需要的看板。",
+          "还没有看板",
+          "先通过示例了解看板能做什么。",
           link("打开示例库", "examples"),
         )
+      : "") +
+    (!example
+      ? `<div class="spaced">${btn("手动编写看板", "newapp", "tiny", "code")}</div>`
       : "")
   );
+}
+
+const boardChecks = new Map();
+function watchBoard() {
+  const panel = $("#board-note");
+  if (!panel) return;
+  const board = state.assets.find((a) => a.id === frameVersion);
+  if (!board) return;
+  const active = assets.find((a) => a.name === board.name);
+  const last = boardChecks.get(frameVersion);
+  let label = "",
+    text = "";
+  if (last) {
+    // Only show later output from the root after its next wake. If more
+    // requests arrived, present the result as recent activity, not a reply.
+    const next = state.events
+      .filter((e) => e.agent === "root" && e.id > last)
+      .reverse();
+    const wake = next.find((e) => e.kind === "wake");
+    const result =
+      wake &&
+      next.find((e) => e.id > wake.id && ["answer", "error"].includes(e.kind));
+    label = result
+      ? result.kind === "error"
+        ? "运行中断"
+        : "Mimico 的后续进展"
+      : root.status === "paused"
+        ? "已收到，继续工作后处理"
+        : next.length >= 119
+          ? "已送达，可在记录中查看"
+          : wake
+            ? "Mimico 正在处理"
+            : "已送达，等待处理";
+    if (result) text = result.text;
+  }
+  panel.querySelector(".updates").innerHTML =
+    `${active && active.id !== frameVersion ? btn("打开新版看板", "open:" + active.id, "primary", "goto") : ""}${label ? `<strong>${label}</strong><span>${esc(text)}</span>` : ""}`;
+}
+function bindBoard(a) {
+  const panel = $("#board-note");
+  watchBoard();
+  panel.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const input = panel.querySelector("input"),
+      button = panel.querySelector(".send");
+    if (!input.value.trim() || button.disabled) return;
+    button.disabled = true;
+    try {
+      const result = await api("action/feedback", {
+        text: `关于看板「${a.title}」（${a.name}，v${a.id}），${input.value}`,
+      });
+      boardChecks.set(a.id, result.event_id);
+      panel.querySelector(".citation").hidden = true;
+      input.value = "";
+      await refresh(true);
+      watchBoard();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      button.disabled = false;
+    }
+  };
 }
 
 function agents() {
@@ -485,7 +799,7 @@ function brain() {
       "brain",
     ) +
     `<div class="list"><div class="card">${head("brain", badge(a.status), a.name)}
- <div class="pad list"><div class="between"><div><small>初始模板</small><h3>${esc(state.seed[a.seed].name)}</h3></div><div><small>上下文编辑</small><h3>${a.edits} 次</h3></div><div><small>唤醒次数</small><h3>${a.wakes}</h3></div><div><small>模型调用</small><h3>${a.turns}</h3></div></div>
+ <div class="pad list"><div class="between"><div><small>上下文编辑</small><h3>${a.edits} 次</h3></div><div><small>唤醒次数</small><h3>${a.wakes}</h3></div><div><small>模型调用</small><h3>${a.turns}</h3></div></div>
  <pre>${esc(a.task)}</pre><p class="sub">${a.due ? "下次唤醒 " + fmt(a.due) + " · " + esc(a.reason) : "暂无闹钟，收到人类反馈时立即唤醒。"}</p><div class="actions">${controls(a)}${btn("发送反馈", "feedback:" + a.id, "", "feedback")}</div></div>
  ${version ? assetRow(version) : ""}</div><div class="card">${head("log", "", "演化记录")}${eventList(state.events.filter((v) => v.agent === a.id && ["edit", "release", "restore", "spawn", "share"].includes(v.kind)))}</div></div>`
   );
@@ -516,34 +830,45 @@ function chat() {
  <div class="between">${badge(agent(chatAgent)?.status || "idle")}<button class="primary">${ic("feedback")}发送</button></div></form>`
   );
 }
+
 function settings() {
+  const info = (items) =>
+    items
+      .map(([k, v]) => `<div class="row between">${esc(k)}${mono(v)}</div>`)
+      .join("");
   return (
-    title("运行配置", "此控制台对应一个独立的 Mimico 实例。") +
-    `<div class="list"><div class="card">${head("settings", "", "宿主环境")}
- ${[
-   ["模型", state.model || "未配置"],
-   ["代码隔离", "Bubblewrap · " + (state.sandbox ? "就绪" : "不可用")],
-   ["运行框架", "Native · Live Context"],
+    title("设置", "管理这个 Mimico 实例。") +
+    `<div class="list"><div class="card">${info([
+      ["模型", state.model || "未配置"],
+      ["运行状态", statusNow()],
+    ])}
+ <details class="fold"><summary>模型接入说明</summary>
+ <p class="pad sub">在服务器上设置 MIMICO_MODEL、OPENAI_BASE_URL、OPENAI_API_KEY，或用 MIMICO_GGUF 指定本地 Qwen3 文件。修改后重启服务即可生效。</p></details>
+ <div class="row">${btn("连接外部设备", "devices", "tiny", "device")}</div></div>
+ <details id="advanced-settings" class="card fold"><summary>高级设置</summary>
+ ${info([
+   ["代码隔离", state.sandbox ? "Bubblewrap · 就绪" : "不可用"],
    ["DeepSeek Harness", state.harness ? "可用" : "未启用"],
    ["设备接入", state.relay.enabled ? "已配置" : "未配置"],
    ["单次活动轮数上限", state.max_turns],
    ["智能体数量上限", state.max_agents],
-   ["主脑 Seed", root.seed],
- ]
-   .map(([k, v]) => `<div class="row between">${k}${mono(v)}</div>`)
-   .join("")}
- <div class="pad"><p class="sub">模型与密钥在宿主进程中配置。选择 OpenAI 兼容模型时设置 MIMICO_MODEL、OPENAI_BASE_URL 和 OPENAI_API_KEY。选择本地 Qwen3 时设置 MIMICO_GGUF。更改后重启服务。</p>
- <div class="spaced">${btn("外部设备接入", "devices", "", "device")}</div></div></div>
- <div class="card">${head("examples", "", "可用 Seed")}${Object.entries(
-   state.seed,
- )
+   [
+     "已用 Tokens",
+     state.agents.reduce((v, a) => v + a.cost, 0).toLocaleString(),
+   ],
+ ])}
+ <details class="fold"><summary>初始模板 · Template</summary>
+ <p class="sub pad">初始模板决定新智能体从哪里开始。创建后，它可以继续改写自己的运行方式。</p>
+ ${Object.entries(state.templates)
    .map(
      ([k, v]) =>
-       `<div class="row"><div class="grow"><h3>${esc(v.name)}</h3><p class="sub">${esc(v.description)}</p></div>${mono(k)}</div>`,
+       `<div class="row"><div class="grow"><h3>${esc(v.name)}</h3><p class="sub">${esc(v.description)}</p></div>${mono(root.template === k ? "主脑使用中" : k)}</div>`,
    )
-   .join("")}</div></div>`
+   .join("")}</details></details>
+ <p class="sub">An Agent That Builds Itself. &nbsp; How far can an agent go if it can continuously rewrite itself?</p></div>`
   );
 }
+
 let more = [];
 function render() {
   nav();
@@ -589,7 +914,30 @@ function render() {
     chat,
     settings,
   };
+  const open = [...document.querySelectorAll("#view details[open]")].map(
+    (el) => el.querySelector("summary").textContent,
+  );
+  const field = $("#direction");
+  if (field) draft = field.value;
+  const focus = field && document.activeElement === field;
+  const start = field?.selectionStart,
+    end = field?.selectionEnd;
   $("#view").innerHTML = pages[route]();
+  if (route === "home") {
+    bindHome();
+    const next = $("#direction");
+    if (next && draft) {
+      next.value = draft;
+      next.dispatchEvent(new Event("input"));
+    }
+    if (next && focus) {
+      next.focus({ preventScroll: true });
+      next.setSelectionRange(start, end);
+    }
+  }
+  document.querySelectorAll("#view details").forEach((el) => {
+    if (open.includes(el.querySelector("summary").textContent)) el.open = true;
+  });
   document.title = titles[route] + " · Mimico";
   if (route === "chat") {
     $("#msg").onsubmit = async (e) => {
@@ -613,7 +961,7 @@ async function refresh(force = false) {
   try {
     s = await api("state");
   } catch (e) {
-    $("#right").innerHTML = badge("offline", "服务连接中断");
+    $("#network").textContent = "已断开";
     fingerprint = "";
     return;
   }
@@ -627,10 +975,12 @@ async function refresh(force = false) {
       : x.goals.find((g) => "goalitem:" + g.id === watching);
   const changed =
     watching && JSON.stringify(watched(state)) !== JSON.stringify(watched(s));
+  $("#network").textContent = "";
   fingerprint = f;
   state = s;
   root = s.agents[0];
   assets = s.assets.filter((a) => a.active);
+  watchBoard();
   if (changed && !force) {
     const scroll = dlg.scrollTop;
     execute(watching).catch((err) => toast(err.message));
@@ -642,6 +992,29 @@ async function refresh(force = false) {
     $("#talk").innerHTML = history(s.events);
     $("#msg .badge").outerHTML = badge(agent(chatAgent)?.status || "idle");
     if (atEnd) window.scrollTo(0, document.body.scrollHeight);
+  } else if (
+    !force &&
+    route === "home" &&
+    (player || document.activeElement === $("#direction"))
+  ) {
+    // Preserve a composition in progress (including a Chinese IME) and the
+    // replay cursor while new events stream into the activity list.
+    activities = stories(state);
+    $("#progress").innerHTML =
+      '<div class="section-title"><h2>最近进展</h2>' +
+      link("全部记录", "log") +
+      "</div>" +
+      recent();
+    if (!player) {
+      $(".hero").dataset.mode = root.status;
+      $("#direction").addEventListener(
+        "blur",
+        () => {
+          if (route === "home") fingerprint = "";
+        },
+        { once: true },
+      );
+    }
   } else render();
 }
 function navigate() {
@@ -650,7 +1023,8 @@ function navigate() {
   filter = "";
   more = [];
   window.scrollTo(0, 0);
-  document.body.classList.remove("open");
+  pauseReplay();
+  player = null;
   if (state) render();
   else refresh(true);
 }
@@ -700,19 +1074,52 @@ function launch(a) {
  let counter=0;const pending=new Map();
  window.mimico={call(payload={}){const id=++counter;return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});parent.postMessage({id,payload},'*')})}};
  addEventListener('message',e=>{if(e.source!==parent)return;const p=pending.get(e.data.id);if(!p)return;pending.delete(e.data.id);if(e.data.error)p.reject(Error(e.data.error));else p.resolve(e.data.output)});
+ // An opaque-origin iframe cannot expose its selection to the host directly.
+ document.addEventListener('selectionchange',()=>{
+    if(document.activeElement?.matches('input,textarea,[contenteditable]'))return;
+    const selected=window.getSelection()?.toString().trim().slice(0,250);
+    if(selected)parent.postMessage({selected},'*');
+ });
  </script>`;
   modal(
     a.title,
-    `<iframe title="业务看板" sandbox="allow-scripts"></iframe><div class="row between">${mono(a.name + " · v" + a.id)}<div class="actions">${btn("源代码", "version:" + a.id, "tiny", "code")}${btn("向主脑反馈", "feedback:root:" + a.name, "", "feedback")}</div></div>`,
+    `<iframe title="业务看板" sandbox="allow-scripts"></iframe><form id="board-note"><div class="citation" hidden><button class="tiny" type="button" data-cite><span>引用到反馈</span><span class="cut"></span></button><button type="button" class="tiny" data-dismiss aria-label="忽略选文">${ic("x", 15)}</button></div><div class="updates" role="status"></div>
+    <div class="note-row"><img src="art/avatar.svg" width="30" alt=""><input required maxlength="8000" aria-label="对当前看板反馈" placeholder="写下反馈，或选中文字引用…"><button class="primary send" aria-label="发送反馈">${ic("feedback", 17)}</button>
+    <button type="button" data-cmd="version:${a.id}" class="ghost" aria-label="看板源代码" title="看板源代码">${ic("code", 18)}</button></div></form>`,
     true,
   );
   frameVersion = a.id;
+  bindBoard(a);
   $("iframe").srcdoc =
     "<!doctype html>" + bridge + a.html.replace(/<!doctype[^>]*>/i, "");
 }
 window.addEventListener("message", async (e) => {
   const target = $("iframe")?.contentWindow;
-  if (!target || target !== e.source || !Number.isInteger(e.data?.id)) return;
+  if (!target || target !== e.source) return;
+  if (typeof e.data?.selected === "string") {
+    // A frame can only suggest text. Rendering it must not send a message,
+    // execute a tool, or change the draft without a host-side user action.
+    const citation = $("#board-note .citation");
+    const snippet = e.data.selected.slice(0, 250).replace(/\s+/g, " ").trim();
+    if (!citation || !snippet) return;
+    citation.querySelector(".cut").textContent = "「" + snippet + "」";
+    citation.hidden = false;
+    citation.querySelector("[data-dismiss]").onclick = () => {
+      citation.hidden = true;
+    };
+    citation.querySelector("[data-cite]").onclick = () => {
+      const input = $("#board-note input");
+      const value = input.value + "「" + snippet + "」 ";
+      if (value.length > input.maxLength)
+        return toast("反馈太长，请先缩短文字");
+      input.value = value;
+      citation.hidden = true;
+      input.focus();
+      input.setSelectionRange(value.length, value.length);
+    };
+    return;
+  }
+  if (!Number.isInteger(e.data?.id)) return;
   const a = assets.find((a) => a.id === frameVersion),
     id = e.data.id;
   try {
@@ -732,9 +1139,83 @@ async function execute(cmd) {
   const [k, id, extra] = cmd.split(":"),
     i = Number(id),
     a = agent(id || "root");
-  if (k === "menu") {
-    document.body.classList.toggle("open");
-    return;
+  if (k === "menu") return menu();
+  if (k === "statusmenu") return rootMenu();
+  if (k === "progress")
+    return $("#progress").scrollIntoView({ block: "center" });
+  if (k === "buildboard")
+    return form(
+      "让 Mimico 搭建看板",
+      field(
+        "text",
+        "希望通过看板看到什么？",
+        "",
+        "例如，按天展示用电量，并标出变化最大的时间段…",
+        true,
+      ) + "<small>将作为目标交给 Mimico，需要配置支持编程的模型。</small>",
+      "添加目标",
+      async (d) => {
+        if (!d.text.trim()) throw Error("请描述看板");
+        await act(
+          "goal",
+          { text: "请创建并发布一张业务看板。" + d.text },
+          "已添加看板目标",
+        );
+        location.hash = "goals";
+      },
+    );
+  if (k === "remark") {
+    const step = await api("events/" + i);
+    const excerpt = String(stepText(step, JSON.parse(step.detail))).slice(
+      0,
+      400,
+    );
+    return form(
+      "针对这一步反馈",
+      `<div class="quote">${esc(excerpt)}</div>` +
+        field(
+          "text",
+          "你的想法",
+          "",
+          "写下建议，Mimico 会收到这一步的上下文。",
+          true,
+        ),
+      "发送反馈",
+      (d) => {
+        if (!d.text.trim()) throw Error("请输入反馈");
+        return act(
+          "feedback",
+          {
+            text: "针对「" + excerpt + "」（事件 #" + i + "），" + d.text,
+          },
+          "已送达 Mimico",
+        );
+      },
+    );
+  }
+  if (k === "replay") {
+    const run = activities.find((r) => r.id === i);
+    if (run) return goReplay(run);
+    return toast("这条记录已移出近期活动，请在时间线里查看");
+  }
+  if (k === "exitplay") {
+    pauseReplay();
+    player = null;
+    return render();
+  }
+  if (k === "playpause") {
+    if (!player.playing && player.step === player.run.steps.length - 1)
+      player.step = 0;
+    player.playing = !player.playing;
+    return showFrame();
+  }
+  if (k === "seek") {
+    pauseReplay();
+    player.step = Math.max(
+      0,
+      Math.min(player.run.steps.length - 1, player.step + i),
+    );
+    return showFrame();
   }
   if (k === "close") return close();
   if (k === "page") {
@@ -797,7 +1278,7 @@ async function execute(cmd) {
   }
   if (k === "feedback") {
     return form(
-      "向" + (a.id === "root" ? "主脑" : a.name) + "反馈",
+      "向" + (a.id === "root" ? " Mimico " : a.name) + "反馈",
       field(
         "text",
         "反馈内容",
@@ -808,18 +1289,20 @@ async function execute(cmd) {
         "<small>" +
         (a.status === "paused"
           ? "已暂停，消息会在继续后送达。"
-          : "休眠中会立即唤醒，执行中会在下一个决策边界读取。") +
+          : "休息时会立即唤醒，工作中会在下一步读取。") +
         "</small>",
       "发送反馈",
       (d) => act("feedback", { agent: a.id, ...d }, "反馈已送入队列"),
     );
   }
   if (k === "spawn") {
-    return form(
+    form(
       "创建智能体",
       field("name", "名称", "", "例如 资料分析员") +
-        select("runtime", "运行环境", {
-          native: "Native · 内部智能体",
+        field("text", "任务", "", "描述任务、权限边界和预期产出…", true) +
+        '<details class="fold"><summary>高级选项</summary><div class="list">' +
+        select("runtime", "在哪里执行", {
+          native: "本机",
           codex: "Codex · 外部设备",
           claude: "Claude Code · 外部设备",
           ...(state.harness
@@ -827,24 +1310,39 @@ async function execute(cmd) {
             : {}),
         }) +
         select(
-          "seed",
-          "初始 Seed（仅 Native）",
+          "template",
+          "初始模板 · Template",
           Object.fromEntries(
-            Object.entries(state.seed).map(([k, v]) => [k, v.name]),
+            Object.entries(state.templates).map(([k, v]) => [k, v.name]),
           ),
+          "default",
         ) +
-        field("text", "任务", "", "描述任务、权限边界和预期产出…", true) +
-        "<small>外部任务需要已连接的设备。离线设备的任务会在队列中等候，不会自动改派。</small>",
+        '<small id="device-info" hidden>外部任务将在设备上线后领取，离线时不会自动改派。</small></div></details>',
       "创建并启动",
       (d) => act("spawn", d, "智能体已创建"),
     );
+    const runtime = $('select[name="runtime"]'),
+      template = $('select[name="template"]');
+    runtime.onchange = () => {
+      template.disabled = template.parentElement.hidden =
+        runtime.value !== "native";
+      $("#device-info").hidden = !["codex", "claude"].includes(runtime.value);
+    };
+    return;
   }
   if (k === "agent") {
     return modal(
       a.name,
-      `<div data-follow="agent:${a.id}" class="pad list"><div class="between">${badge(a.status)}${mono(a.runtime + " / " + a.id)}</div>
+      `<div data-follow="agent:${a.id}" class="pad list"><div class="between">${badge(a.status)}${a.runtime === "native" ? "" : mono(a.runtime)}</div>
   <small>任务</small><div class="pre">${esc(a.task)}</div><small>最近结果</small><pre>${esc(a.result || (["queued", "running"].includes(a.status) ? "正在运行，结果会自动显示在这里…" : "暂无"))}</pre>
-  <div class="actions">${a.runtime === "native" ? btn("上下文", "context:" + id) : ""}${!a.job && a.status !== "stopped" ? btn("发消息", "feedback:" + id) : ""}${controls(a)}</div></div>`,
+  <div class="actions">${state.grants
+    .filter((g) => g.agent === a.id)
+    .map((g) => assets.find((v) => v.kind === "app" && v.name === g.name))
+    .filter(Boolean)
+    .map((v) => btn("打开" + v.title, "open:" + v.id, "primary", "goto"))
+    .join(
+      "",
+    )}${a.runtime === "native" ? btn("上下文", "context:" + id) : ""}${!a.job && a.status !== "stopped" ? btn("发消息", "feedback:" + id) : ""}${controls(a)}</div></div>`,
     );
   }
   if (k === "stop")
@@ -871,7 +1369,7 @@ async function execute(cmd) {
     const v = await api("events/" + id);
     return modal(
       kinds[v.kind]?.[0] || v.kind,
-      `<div class="pad list"><small>${esc(agent(v.agent)?.name)} · ${fmt(v.ts)}</small><div class="pre">${esc(v.text)}</div>${v.detail ? "<pre>" + esc(json(JSON.parse(v.detail))) + "</pre>" : ""}<div class="actions">${btn("向主脑反馈", "feedback:root:事件 #" + id, "", "feedback")}</div></div>`,
+      `<div class="pad list"><small>${esc(agent(v.agent)?.name)} · ${fmt(v.ts)}</small><div class="pre">${esc(v.text)}</div>${v.detail ? "<details class=fold><summary>技术详情</summary><pre>" + esc(json(JSON.parse(v.detail))) + "</pre></details>" : ""}<div class="actions">${btn("反馈", "remark:" + id, "", "feedback")}</div></div>`,
       true,
     );
   }
@@ -879,7 +1377,7 @@ async function execute(cmd) {
     const x = await api("context/" + id);
     return modal(
       a.name + " · 上下文",
-      `<div class="pad list">${(x.messages || []).map((m, n) => `<small>${esc(m.role)} · ${n < x.protected ? "受保护" : state.seed[a.seed].clm ? "可编辑" : "历史记录"}</small><pre>${esc(m.tool_calls ? json(m.tool_calls) : m.content)}</pre>`).join("") || "尚未唤醒"}</div>`,
+      `<div class="pad list">${(x.messages || []).map((m, n) => `<small>${esc(m.role)} · ${n < x.protected ? "受保护" : state.templates[a.template]?.clm ? "可编辑" : "历史记录"}</small><pre>${esc(m.tool_calls ? json(m.tool_calls) : m.content)}</pre>`).join("") || "尚未唤醒"}</div>`,
       true,
     );
   }
@@ -889,11 +1387,11 @@ async function execute(cmd) {
       "运行示例流程",
       "<p>" +
         esc(x.goal) +
-        "</p><small>使用可编辑的预设 Python 程序完成模拟任务，无需模型。将创建独立智能体并接入看板，模拟发稿会写入本地示例数据。</small>",
+        "</p><small>使用模拟数据运行预设流程，无需模型。产生的记录会保存在本地。</small>",
       "运行流程",
       async () => {
-        await act("workflow", { name: id }, "已启动，点击智能体查看结果");
-        location.hash = "agents";
+        const result = await act("workflow", { name: id }, "正在运行示例");
+        await execute("agent:" + result.agent);
       },
     );
   }
@@ -971,7 +1469,14 @@ async function execute(cmd) {
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-cmd]");
-  if (e.target.closest("a")) document.body.classList.remove("open");
+  if (e.target.closest("a") && dlg.open) close();
+  if (
+    player &&
+    ["event", "remark", "feedback"].includes(b?.dataset.cmd.split(":")[0])
+  ) {
+    pauseReplay();
+    showFrame();
+  }
   if (!b || b.disabled) return;
   if (b.tagName === "BUTTON") b.disabled = true;
   execute(b.dataset.cmd)
@@ -979,6 +1484,12 @@ document.addEventListener("click", (e) => {
     .finally(() => (b.disabled = false));
 });
 document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !dlg.open) {
+    e.preventDefault();
+    menu();
+    return;
+  }
+  if (!dlg.open && player && e.key === "Escape") execute("exitplay");
   if (e.key === "Enter" && e.target.matches('[role="button"]'))
     e.target.click();
 });

@@ -1,3 +1,4 @@
+import {localHistory} from "./history.mjs";
 // A single warm Qwen3 instance. Avoid spinning at cross-vCPU barriers on
 // shared hosts; keep the common instruction prefix for llama.cpp KV reuse.
 import {
@@ -28,6 +29,12 @@ function compact(message) {
     try {
       const { message, ...meta } = JSON.parse(text.slice(5));
       const user = String(message ?? "").replace(/^human: (目标 #\d+ · )?/, "");
+      // A scheduler signal is not a human request to schedule another one.
+      if (
+        /^(?:clock: )+Wake requested$/.test(user) &&
+        !meta.active_goals?.length
+      )
+        return "系统检查，当前没有进行中的目标。没有待办时，请简短回复待命，无需设置闹钟。收到新目标或反馈时会自动唤醒。";
       if (meta.active_goals?.length && !message?.includes("目标 #"))
         return (
           "长期目标：" +
@@ -148,7 +155,7 @@ function response(text, tools) {
 for await (const line of createInterface({ input: process.stdin })) {
   try {
     const { messages, tools = [], prefixOnly = false } = JSON.parse(line);
-    const tokens = build(messages, tools, prefixOnly);
+    const tokens = build(localHistory(messages), tools, prefixOnly);
     if (tokens.length > 10700)
       throw Error("Local context exceeds 10700 tokens");
     if (prefixOnly) {

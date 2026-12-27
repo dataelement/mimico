@@ -2,9 +2,9 @@
 
 Mimico 把模型的一轮输出当作输入交给可改写的运行程序。宿主只执行程序给出的下一步决策。一个实例可以同时负责很多领域，应用、工具和子智能体都不需要预先声明所属领域。
 
-## 从 Seed 启动
+## 进阶设置 · 初始模板（Template）
 
-将下列内容保存到 `seeds/observer.json`。已有的示例见 [seeds](../seeds)。
+将下列内容保存到 `templates/observer.json`。已有的示例见 [templates](../templates)。
 
 ```json
 {
@@ -17,7 +17,9 @@ Mimico 把模型的一轮输出当作输入交给可改写的运行程序。宿�
 }
 ```
 
-把 `program` 指向 `seeds/` 下自己的 Python 文件，或复制 [brain.py](../seeds/brain.py) 修改。新建目录运行 `MIMICO_HOME=.var/observer MIMICO_SEED=observer python -m mimico`。也可在控制台创建原生子智能体时选择该模板。模板文件是受信任的宿主配置。实例内的运行程序有单独的版本历史，不会改写模板文件。已在使用的 Seed 名称和初始提示需要保持稳定，以便校验上下文检查点。要改变初始提示，请新建模板。
+把 `program` 指向 `templates/` 下自己的 Python 文件，或复制 [brain.py](../templates/brain.py) 修改。新建目录运行 `MIMICO_HOME=.var/observer MIMICO_TEMPLATE=observer python -m mimico`。也可在「更多 → 智能体 → 创建智能体 → 高级选项」中展开初始模板，选择该模板。不展开时使用 Default。模板文件是受信任的宿主配置。实例内的运行程序有单独的版本历史，不会改写模板文件。已在使用的模板名称和初始提示需要保持稳定，以便校验上下文检查点。要改变初始提示，请新建模板。
+
+升级旧部署时，将额外创建的自定义模板和脚本从旧目录复制到 `templates/`，保留原有文件名。原来的 `MIMICO_SEED` 和创建智能体参数 `seed` 仍可读取。新客户端使用 `MIMICO_TEMPLATE`、`spawn(template=...)`、`/api/state` 响应中的 `templates` 和 `agents[].template`，数据目录不变。
 
 ## 一次活动的协议
 

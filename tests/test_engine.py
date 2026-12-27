@@ -68,7 +68,7 @@ class EngineTest(unittest.TestCase):
             MIMICO_HARNESS="0",
             MIMICO_MAX_AGENTS="6",
             MIMICO_TURNS="12",
-            MIMICO_SEED="default",
+            MIMICO_TEMPLATE="default",
         )
         env.start()
         self.addCleanup(env.stop)
@@ -258,7 +258,7 @@ class EngineTest(unittest.TestCase):
                 name="Assistant",
                 task="Convert 120 cm",
                 runtime="native",
-                seed="minimal",
+                template="minimal",
             ),
             "Waiting",
         )
@@ -381,7 +381,7 @@ print(json.dumps({'count': n, 'v': 1}))
             1,
         )
 
-    def test_two_generations_can_replace_the_loop_then_restore_the_seed(self):
+    def test_two_generations_can_replace_the_loop_then_restore_the_template(self):
         # The first generated program writes a successor. Its replacement
         # handles later wakes without any additional model decisions.
         original = self.engine.assets.live("runtime-root")["id"]
@@ -410,7 +410,7 @@ print(json.dumps({"action":"rest","text":"ready "+packet["agent"]}))
         self.assertEqual(len(versions), 3)
         self.post("restore", id=original)
         self.post("wake")
-        self.assertEqual(self.cycle("Back to the seed")["result"], "Back to the seed")
+        self.assertEqual(self.cycle("Original loop")["result"], "Original loop")
 
     def test_chat_completions_tool_round_trip_and_no_retry_on_failure(self):
         import httpx
