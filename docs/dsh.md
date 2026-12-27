@@ -34,6 +34,10 @@ python -m mimico --profile mimico --port 3001 --extension integrations.connectio
 
 [默认补丁](../profiles/mimico/cordis.patch.yml) 接入控制台已有的多目标队列。另提供独立的 [DSH 单目标补丁](../profiles/mimico/goal.patch.yml)，供直接使用 SDK 的开发者在单目标场景中启用官方 goal、tool-goal 和 goal-round-driver 插件。默认控制台未启用这套单目标驱动。
 
+## 程序调用工具
+
+在 DSH 的 Bash 中可直接导入 `from mimico import tools`。SDK 复用本次唤醒的宿主通道，支持发现、查看和调用已授权工具。安装方法、权限和调用限制见[用 Python 组合工具](program-tools.md)。
+
 ## 更新已有实例
 
 先确认主脑和子智能体没有在途操作，记录目标状态、下一次唤醒时间和需要恢复的外部连接。准备好密钥，留出在下次唤醒前完成更新的时间。控制台输入的密钥随进程退出而失效，部分服务在重新连接时会发送新消息并提前唤醒主脑。

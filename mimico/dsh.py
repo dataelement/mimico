@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import httpx
 
 from . import harness, protocol
+from .programs import MAX_REQUESTS
 from .receipts import tool_json
 from .store import ROOT, dump
 
@@ -27,6 +28,7 @@ def options(base, name):
         (state, "/state", ""),
         (ROOT / "profiles/mimico", "/opt/mimico/profiles/mimico", ",readonly"),
         (ROOT / "plugins", "/opt/mimico/plugins", ",readonly"),
+        (ROOT / "sdk", "/opt/mimico-sdk", ",readonly"),
     ]:
         mounts += [
             "--mount",
@@ -35,6 +37,8 @@ def options(base, name):
     return [
         *args[:-1],
         *mounts,
+        "-e",
+        "PYTHONPATH=/opt/mimico-sdk",
         "--entrypoint",
         "python",
         args[-1],
@@ -60,7 +64,8 @@ def schema(engine, aid):
                 "Publish a tool or app. code: Python 3, stdin JSON to stdout JSON. "
                 "For apps provide inline html or html_file in /work. Inline JS can "
                 "await window.mimico.call(object). For your own Cordis plugin write "
-                "/work/mimico-plugin.mjs exporting apply(ctx). It loads next wake."
+                "/work/mimico-plugin.mjs exporting apply(ctx). It loads next wake. "
+                + protocol.SDK_HELP
             )
         elif fn["name"] == "source":
             fn["description"] = "Read the source of an installed tool or application."
@@ -72,7 +77,7 @@ def schema(engine, aid):
     return allowed
 
 
-def _invoke(engine, aid, tools, base, tool):
+def _invoke(engine, aid, tools, context, tool):
     name, args = tool["name"], tool["args"]
     try:
         protocol.check(tools, name, args)
@@ -80,7 +85,7 @@ def _invoke(engine, aid, tools, base, tool):
         return {"result": dump({"error": str(exc)[:300]})}
     engine.s.log(aid, "call", name, args)
     try:
-        result = engine.tool(aid, name, args, SimpleNamespace(path=base))
+        result = engine.tool(aid, name, args, context)
         raw = dump(result)
     except (ValueError, KeyError, RuntimeError) as exc:
         raw = dump({"error": str(exc)[:350]})
@@ -89,7 +94,7 @@ def _invoke(engine, aid, tools, base, tool):
         raw = dump(
             {"error": "Outcome unknown. Verify the external state before retrying."}
         )
-    text = tool_json(base, raw)
+    text = tool_json(context.path, raw)
     engine.s.log(aid, "tool", name, text)
     return {"result": text}
 
@@ -159,11 +164,14 @@ def _exchange(engine, agent, events, base, proc):
     }
     model = copy.copy(engine.model)
     calls = attempts = actions = 0
+    context = SimpleNamespace(path=base, program=None)
     last_error = None
     # A DSH session is flushed before the first inference. A crash before
     # that point leaves its inbox intact; never replay a consumed input.
     accepted = False
-    for _ in range(32 * engine.limit):
+    # Program owns a separate wake-scoped budget, including nested calls.
+    # Bound all pipe traffic as well, including rejected requests.
+    for _ in range(32 * engine.limit + MAX_REQUESTS):
         proc.stdin.write(dump(packet).encode() + b"\n")
         proc.stdin.flush()
         line = proc.stdout.readline(harness._LIMIT + 1)
@@ -228,11 +236,18 @@ def _exchange(engine, agent, events, base, proc):
                 "SELECT 1 FROM inbox WHERE agent=? AND sender='human'", aid
             ):
                 return None
+        elif engine.s.all("SELECT 1 FROM inbox WHERE agent=? AND sender='human'", aid):
+            # A single decision may dispatch more than one action.
+            return None
+        elif "program" in event and accepted and last_error is None:
+            if context.program is None:
+                context.program = engine.program(aid, base)
+            packet = context.program(event["program"])
         elif "tool" in event and not last_error:
             actions += 1
             if actions > 4 * engine.limit:
                 raise RuntimeError("DSH console tool limit reached")
-            packet = _invoke(engine, aid, tools, base, event["tool"])
+            packet = _invoke(engine, aid, tools, context, event["tool"])
         else:
             raise RuntimeError("Unexpected DSH event")
     raise RuntimeError("DSH session message limit reached")

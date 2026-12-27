@@ -1,4 +1,4 @@
-"""DSH's SDK and both loopback endpoints run only inside the isolated worker."""
+"""DSH's SDK and loopback endpoints run only inside the isolated worker."""
 
 import json
 import os
@@ -46,10 +46,19 @@ class Gateway(BaseHTTPRequestHandler):
     def do_POST(self):
         if not getattr(self.server, "ready", False):
             return self.send_error(503)
-        size = int(self.headers.get("Content-Length", 0))
-        if not 0 < size <= 2_000_000:
-            return self.send_error(413)
-        data = json.loads(self.rfile.read(size))
+        limit = 256 * 1024 if self.path == "/program" else 2_000_000
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= limit:
+                return self.send_error(413)
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                return self.send_error(400)
+            data = json.loads(raw.decode("utf-8"))
+            if not isinstance(data, dict):
+                return self.send_error(400)
+        except (ValueError, RecursionError):
+            return self.send_error(400)
         mime = "application/json"
         if self.path == "/v1/chat/completions":
             reply = exchange({"request": data})
@@ -61,6 +70,11 @@ class Gateway(BaseHTTPRequestHandler):
         elif self.path == "/tools":
             reply = exchange({"tool": data})
             body = reply["result"]
+        elif self.path == "/program":
+            reply = exchange({"program": data})
+            body = json.dumps(
+                reply, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+            )
         else:
             return self.send_error(404)
         encoded = body.encode("utf-8")

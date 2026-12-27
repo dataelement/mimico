@@ -16,8 +16,12 @@ import selectors
 import signal
 import stat
 import subprocess
+import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
+
+from .pipes import Channel, ProtocolError
 
 _MAX_OUTPUT = 256 * 1024
 _MAX_INPUT = 8 * 1024 * 1024
@@ -195,7 +199,7 @@ def _validate_tree(fd: int) -> None:
                 raise ValueError("mount contains a link or special file")
 
 
-def _command(work_fd, ro_fds, filter_fd, timeout, command):
+def _command(work_fd, ro_fds, filter_fd, timeout, command, sdk_fd=None):
     args = [
         "/usr/bin/bwrap",
         "--unshare-all",
@@ -260,6 +264,9 @@ def _command(work_fd, ro_fds, filter_fd, timeout, command):
         )
     for index, fd in enumerate(ro_fds):
         args.extend(["--ro-bind-fd", str(fd), f"/ro/{index}"])
+    if sdk_fd is not None:
+        args.extend(["--ro-bind-fd", str(sdk_fd), "/opt/mimico-sdk"])
+        args.extend(["--setenv", "PYTHONPATH", "/opt/mimico-sdk"])
     # Apply process-count limits in the new user namespace, after bwrap starts.
     return args + [
         "--remount-ro",
@@ -281,7 +288,7 @@ def _command(work_fd, ro_fds, filter_fd, timeout, command):
     ]
 
 
-def _capture(proc, timeout):
+def _capture(proc, timeout, channel=None):
     """Drain both pipes concurrently with one shared byte and wall-time budget."""
     deadline = time.monotonic() + timeout
     stdout, stderr = bytearray(), bytearray()
@@ -289,11 +296,23 @@ def _capture(proc, timeout):
         ready.register(proc.stdout, selectors.EVENT_READ, stdout)
         ready.register(proc.stderr, selectors.EVENT_READ, stderr)
         try:
+            if channel:
+                channel.register(ready)
             while ready.get_map():
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise TimeoutError
+                # Host FIFO handles stay open across requests. A client may
+                # close both output streams before making its first request.
+                if channel and len(ready.get_map()) == 1:
+                    if proc.poll() is not None:
+                        break
+                    remaining = min(remaining, 0.05)
                 for key, _ in ready.select(remaining):
+                    if channel and key.data is channel:
+                        if proc.poll() is None:
+                            channel.service(ready, key.fd, deadline)
+                        continue
                     block = os.read(key.fd, 16384)
                     if not block:
                         ready.unregister(key.fd)
@@ -302,12 +321,17 @@ def _capture(proc, timeout):
                         raise OverflowError
                     key.data.extend(block)
             code = proc.wait(max(0, deadline - time.monotonic()))
+            if channel and not code:
+                channel.finish()
         except (TimeoutError, subprocess.TimeoutExpired):
             code = 124
             stderr.extend(b"\ncommand timed out")
         except OverflowError:
             code = 125
             stderr.extend(b"\noutput limit exceeded")
+        except ProtocolError as exc:
+            code = 125
+            stderr.extend(f"\n{exc}".encode())
         finally:
             if proc.poll() is None:
                 proc.terminate()
@@ -331,8 +355,13 @@ def run(
     stdin: str = "",
     readonly: tuple[Path, ...] = (),
     timeout: float = 10,
+    program: Callable[[dict], dict] | None = None,
 ) -> dict:
-    """Execute under /work. Additional read-only directories appear as /ro/0, …"""
+    """Execute under /work with extra inputs at /ro/0, … and an optional SDK.
+
+    The synchronous program callback must validate its inputs and bound its
+    own work. The independent command watchdog cannot interrupt host Python.
+    """
     try:
         if not 0 < timeout <= 300 or len(command.encode()) > 120000:
             raise ValueError("invalid timeout or command length")
@@ -340,11 +369,12 @@ def run(
         if len(data) > _MAX_INPUT or len(readonly) > 16:
             raise ValueError("sandbox input too large")
         work = Path(workspace).absolute()
-        if any(Path(p).absolute().is_relative_to(work) for p in readonly):
+        inputs = tuple(Path(p).absolute() for p in readonly)
+        if any(p.is_relative_to(work) for p in inputs):
             raise ValueError("read-only directory overlaps writable workspace")
         with contextlib.ExitStack() as stack:
             work_fd = _directory(stack, work)
-            ro_fds = [_directory(stack, Path(p)) for p in readonly]
+            ro_fds = [_directory(stack, p) for p in inputs]
             for fd in [work_fd, *ro_fds]:
                 _validate_tree(fd)
             bpf = _memfd(stack, "filter")
@@ -353,7 +383,17 @@ def run(
             if os.write(inp, data) != len(data):
                 raise OSError("short stdin write")
             os.lseek(inp, 0, os.SEEK_SET)
-            args = _command(work_fd, ro_fds, bpf, timeout, command)
+            channel = sdk_fd = None
+            pass_fds = (work_fd, *ro_fds, bpf)
+            if program is not None:
+                temp = tempfile.TemporaryDirectory(prefix="mimico-sdk-", dir="/tmp")
+                sdk = Path(stack.enter_context(temp))
+                if any(sdk.is_relative_to(p) for p in (work, *inputs)):
+                    raise ValueError("SDK overlaps a command mount")
+                sdk_fd = _directory(stack, sdk)
+                channel = Channel(stack, sdk_fd, program)
+                pass_fds += (sdk_fd,)
+            args = _command(work_fd, ro_fds, bpf, timeout, command, sdk_fd)
             deadline = time.monotonic() + timeout
             helper = [
                 "/usr/bin/python3",
@@ -372,17 +412,18 @@ def run(
                 start_new_session=True,
                 env={"PATH": "/usr/bin:/bin"},
                 cwd="/",
-                pass_fds=(work_fd, *ro_fds, bpf),
+                pass_fds=pass_fds,
             ) as proc:
-                return _capture(proc, deadline - time.monotonic())
+                remaining = deadline - time.monotonic()
+                if channel:
+                    return _capture(proc, remaining, channel)
+                return _capture(proc, remaining)
     except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
         return {"code": 125, "stdout": "", "stderr": f"sandbox unavailable: {exc}"}
 
 
 def available() -> bool:
     """Check the actual isolation stack, including namespace creation."""
-    import tempfile
-
     with tempfile.TemporaryDirectory() as work:
         result = run(Path(work), "/usr/bin/python3 -I -c 'print(42)'", timeout=3)
     return result["code"] == 0 and result["stdout"] == "42\n"

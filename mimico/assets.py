@@ -6,10 +6,11 @@ import tempfile
 import threading
 import time
 from collections import defaultdict
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import examples, sandbox
-from .store import dump
+from .store import ROOT, dump
 
 SLUG = re.compile(r"^[a-z][a-z0-9_-]{0,47}$")
 
@@ -148,15 +149,24 @@ class Assets:
         self.s.log(actor, "share", f"{name} → {target}", {"grant": grant})
         return {"shared": grant}
 
-    def _run(self, work, code, payload):
+    def _run(self, work, code, payload, *, program=None):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "program.py").write_text(code)
+            # Allow imports during probes without granting any live authority.
+            sdk = "/opt/mimico-sdk"
+            if program is None:
+                (Path(d) / "mimico.py").write_bytes(
+                    (ROOT / "sdk/mimico.py").read_bytes()
+                )
+                sdk = "/ro/0"
             res = sandbox.run(
                 work,
-                "python3 -I /ro/0/program.py",
+                f"""python3 -I -c 'import runpy,sys; sys.path.insert(0,"{sdk}"); """
+                """runpy.run_path("/ro/0/program.py",run_name="__main__")'""",
                 stdin=dump(payload),
                 readonly=(Path(d),),
                 timeout=8,
+                program=program,
             )
         if res["code"]:
             raise ValueError("执行失败 " + res["stderr"][-1200:])
@@ -180,12 +190,26 @@ class Assets:
             )
             return output
 
-    def _local(self, rec, payload):
+    def _local(self, rec, payload, program=None):
         work = self.base / rec["name"]
         work.mkdir(exist_ok=True)
-        return self._run(work, rec["code"], payload)
+        return self._run(work, rec["code"], payload, program=program)
 
-    def invoke(self, actor, name, payload):
+    @contextmanager
+    def _invocation(self, name, program):
+        # Two composing programs may request each other's locks in reverse
+        # order. A nested call must not wait while it owns another asset.
+        lock = self.locks[name]
+        if not lock.acquire(blocking=program is None):
+            raise ValueError("Tool busy")
+        try:
+            if program:
+                program.check()
+            yield
+        finally:
+            lock.release()
+
+    def invoke(self, actor, name, payload, *, program=None):
         valid(name)
         if self.is_sample(actor):
             app = self.bound_example(actor)
@@ -193,7 +217,7 @@ class Assets:
                 raise ValueError("示例只能调用绑定的模拟看板")
             with self.locks[app["name"]]:
                 return self._local(self.bound_example(actor), payload)
-        with self.locks[name]:
+        with self._invocation(name, program):
             if name in self.external:
                 spec = self.external[name]
                 if name not in [r["name"] for r in self.catalog(actor)]:
@@ -219,10 +243,16 @@ class Assets:
                     response.raise_for_status()
                     if spec.get("token_env") and token in response.text:
                         raise ValueError("External service echoed a credential")
-                    return response.json()
+                    result = response.json()
+                    if spec.get("token_env") and token in dump(result):
+                        raise ValueError("External service echoed a credential")
+                    return result
             rec = self.live(name)
             self.allow(actor, rec)
-            return self._local(rec, payload)
+            child = None
+            if program and rec["kind"] in ("tool", "app") and rec["example_id"] is None:
+                child = program.enter(rec)
+            return self._local(rec, payload, child)
 
     def install(
         self, actor, name, title, description, code, kind="tool", html="", probe=None

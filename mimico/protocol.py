@@ -4,6 +4,13 @@ import jsonschema
 
 from .assets import SLUG
 
+SDK_HELP = (
+    "In Bash Python and agent-invoked tools, use 'from mimico import tools', "
+    "tools.list(), tools.describe(name), tools.call(name, args). "
+    "Use catalog names without ext_, core.* for host actions. "
+    "Installation probes run offline. Handle the probe without calling tools."
+)
+
 
 def spec(name, description, /, **params):
     fields = {}
@@ -39,7 +46,8 @@ def schema(agent, team, catalog):
     items = [
         spec(
             "bash",
-            "Run a shell command in isolated /work with Python 3. No internet.",
+            "Run a shell command in isolated /work with Python 3. No internet. "
+            + SDK_HELP,
             command="string",
         ),
         spec(
@@ -55,7 +63,8 @@ def schema(agent, team, catalog):
         ),
         spec(
             "install",
-            "Publish or replace a program. code=Python3 stdin JSON to stdout JSON, including static apps. probe defaults to {}. For app supply either inline html or html_file (a UTF-8 page in bash /work, snapshotted on publish). Inline JS can await window.mimico.call(object). runtime: edit your own source, validated with a wake packet.",
+            "Publish or replace a program. code=Python3 stdin JSON to stdout JSON, including static apps. probe defaults to {}. For app supply either inline html or html_file (a UTF-8 page in bash /work, snapshotted on publish). Inline JS can await window.mimico.call(object). runtime: edit your own source, validated with a wake packet. "
+            + SDK_HELP,
             name={"type": "string", "pattern": SLUG.pattern},
             kind="tool|app|runtime",
             title="string",
@@ -160,11 +169,12 @@ def check(items, name, args):
         args["template"] = args.pop("seed")
     for item in items:
         if name == item["function"]["name"]:
-            try:
-                jsonschema.Draft202012Validator(
-                    item["function"]["parameters"]
-                ).validate(args)
-            except jsonschema.ValidationError as e:
-                raise ValueError(e.message[:300]) from None
-            return
+            return validate(item["function"]["parameters"], args)
     raise ValueError("Tool unavailable: " + str(name)[:120])
+
+
+def validate(parameters, args):
+    try:
+        jsonschema.Draft202012Validator(parameters).validate(args)
+    except jsonschema.ValidationError as e:
+        raise ValueError(e.message[:300]) from None

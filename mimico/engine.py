@@ -17,6 +17,7 @@ from .assets import Assets, valid
 from .clm import CLM
 from .content import read_local
 from .llm import ChatModel
+from .programs import Program
 from .providers import LocalModel
 from .relay import Relay
 from .store import ROOT, Store, dump
@@ -719,6 +720,14 @@ class Engine:
             aid,
         )
 
+    def program(self, aid, base):
+        if self.dsh_root:
+            schema = dsh.schema(self, aid)
+        else:
+            team = templates()[self.s.agent(aid)["template"]]["agents"]
+            schema = protocol.schema(aid, team, [])
+        return Program(self, aid, base, schema)
+
     def tool(self, aid, name, args, clm):
         if name.startswith("ext_"):
             return self.assets.invoke(aid, name[4:], args)
@@ -730,12 +739,17 @@ class Engine:
             )
             event_id = self.s.log(aid, kind, args["text"], detail)
             return {"event_id": event_id}
-        if name == "bash":
+        if name in ("bash", "invoke"):
+            # The session owns a single budget across scripts and nested tools.
+            if getattr(clm, "program", None) is None:
+                clm.program = self.program(aid, clm.path)
+            if name == "invoke":
+                return self.assets.invoke(aid, **args, program=clm.program)
             base = clm.path / "files"
             base.mkdir(exist_ok=True)
             if clm.sandbox:
                 before = clm.begin_command()
-            res = sandbox.run(base, args["command"])
+            res = sandbox.run(base, args["command"], program=clm.program.within(10))
             if clm.sandbox:
                 res["context"] = clm.apply_edit(before)
                 if res["context"] != "Context unchanged.":
@@ -784,7 +798,6 @@ class Engine:
         fn = {
             "goal": self.goal,
             "install": self.assets.install,
-            "invoke": self.assets.invoke,
             "restore": self.assets.activate,
         }
         return fn[name](aid, **args)
