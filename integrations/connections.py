@@ -1,9 +1,11 @@
 """Owner-configured destinations only. Session credentials never enter agent state."""
 
 import os
+import re
 from threading import Lock
 from urllib.parse import urlsplit
 
+import httpx
 from fastapi import HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
@@ -42,17 +44,60 @@ def _valid_key(key):
     )
 
 
+def _model_target(base, model, *, allow_http=False):
+    # Both fields are displayed in the owner console. Only the key is secret.
+    if not isinstance(base, str) or not isinstance(model, str):
+        raise ValueError
+    base, model = base.strip().rstrip("/"), model.strip()
+    if (
+        len(base) > 2048
+        or len(model) > 256
+        or not model.isprintable()
+        or not base.isprintable()
+        or re.search(r"[\s\\?#]", base)
+        or re.search(
+            r"\b(?:sk-|gh[pousr]_|github_pat_|tvly-)[\w-]{14,}", base + " " + model
+        )
+    ):
+        raise ValueError
+    if base:
+        url = urlsplit(base)
+        # Check both parsers before accepting a new destination. ChatModel
+        # appends /chat/completions and does not follow redirects.
+        if (
+            not url.hostname
+            or url.username is not None
+            or url.port == 0
+            or url.netloc.endswith(":")
+            or "%" in url.netloc
+            or url.path.lower().endswith("/chat/completions")
+            or (
+                url.scheme != "https"
+                and not (
+                    allow_http
+                    and url.scheme == "http"
+                    and url.hostname in ("localhost", "127.0.0.1", "::1")
+                )
+            )
+            or httpx.URL(base).host != url.hostname
+        ):
+            raise ValueError
+    return {"id": model, "base": base}
+
+
 def register(app):
     engine = app.state.engine
     assets = engine.assets
     lock = Lock()
-    model = os.getenv("MIMICO_MODEL")
-    base = os.getenv("OPENAI_BASE_URL", "").rstrip("/")
     # A provider already supplied by the host remains under host control.
-    target = None
-    if engine.model is None and model and base:
-        ChatModel(model, base_url=base, api_key="validation")
-        target = {"id": model, "base": base}
+    defaults = None
+    if engine.model is None:
+        defaults = _model_target(
+            os.getenv("OPENAI_BASE_URL", ""),
+            os.getenv("MIMICO_MODEL", ""),
+            allow_http=True,
+        )
+    target = defaults
     tools = {
         name: urlsplit(spec["url"]).hostname
         for name, spec in assets.external.items()
@@ -103,8 +148,6 @@ def register(app):
             return await run_in_threadpool(
                 set_fields, data["provider"], data["fields"], invalid
             )
-        if data.keys() - {"provider", "key", "clear"}:
-            raise invalid
         provider = data.get("provider")
         key = data.get("key", "")
         clear = data.get("clear", False)
@@ -115,9 +158,55 @@ def register(app):
             or (clear and key)
         ):
             raise invalid
+        fields = data.keys() - {"provider", "key", "clear"}
+        if provider == "model":
+            if fields and (clear or fields != {"base", "model"}):
+                raise invalid
+            return await run_in_threadpool(set_model, data, key, clear, invalid)
+        if fields:
+            raise invalid
         if provider.startswith("service/") and clear:
             return await run_in_threadpool(set_fields, provider, {}, invalid)
         return await run_in_threadpool(apply, provider, key, clear, invalid)
+
+    def set_model(data, key, clear, invalid):
+        nonlocal target
+        with lock:
+            if target is None:
+                raise invalid
+            if clear:
+                engine.model = None
+                return {"ok": True}
+            # Older clients send only a key for the original host defaults.
+            # Never apply that key to a destination chosen in another tab.
+            if not key or ("base" not in data and target != defaults):
+                raise invalid
+            base = data.get("base", defaults["base"])
+            try:
+                new = _model_target(
+                    base,
+                    data.get("model", defaults["id"]),
+                    allow_http=base == defaults["base"],
+                )
+                if (
+                    not new["id"]
+                    or not new["base"]
+                    or (len(key) >= 8 and (key in new["base"] or key in new["id"]))
+                ):
+                    raise ValueError
+                model = ChatModel(
+                    new["id"],
+                    api_key=key,
+                    base_url=new["base"],
+                    max_tokens=4096,
+                    options={"parallel_tool_calls": False},
+                    trust_env=os.getenv("MIMICO_MODEL_TRUST_ENV") == "1",
+                )
+            except (ValueError, httpx.InvalidURL):
+                raise invalid from None
+            engine.model = model
+            target = new
+            return {"ok": True}
 
     def set_fields(provider, values, invalid):
         if not isinstance(provider, str) or not provider.startswith("service/"):
@@ -142,20 +231,7 @@ def register(app):
     def apply(provider, key, clear, invalid):
         service = getattr(app.state, "web_search", None)
         with lock:
-            if provider == "model" and target and (key or clear):
-                engine.model = (
-                    None
-                    if clear
-                    else ChatModel(
-                        model,
-                        api_key=key,
-                        base_url=base,
-                        max_tokens=4096,
-                        options={"parallel_tool_calls": False},
-                        trust_env=os.getenv("MIMICO_MODEL_TRUST_ENV") == "1",
-                    )
-                )
-            elif (
+            if (
                 provider.startswith("tool/")
                 and provider[5:] in tools
                 and (key or clear)

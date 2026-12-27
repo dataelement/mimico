@@ -65,7 +65,7 @@ const goHome = () => `<a class="button secondary" href="/#home">${w.done}</a>`;
 function intro() {
   if (!game.model) {
     if (modelTarget)
-      return `<h1>${w.setup}</h1>${btn("connect", connectionTitle(language))}${btn("check", w.check, true)}<details><summary>${w.model}</summary><p class="hint">${w.setupBody}</p></details>`;
+      return `<h1>${w.setup}</h1>${btn("connect", connectionTitle(language))}${btn("check", w.check, true)}`;
     return `<h1>${w.setup}</h1><p>${w.setupBody}</p>
    <pre>read -rp 'API base URL: ' OPENAI_BASE_URL
 read -rp 'Model ID: ' MIMICO_MODEL

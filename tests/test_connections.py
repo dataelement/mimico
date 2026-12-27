@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
 from fastapi.testclient import TestClient
 
 from integrations import connections, search
@@ -102,7 +103,121 @@ class Connections(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing credential"):
             self.engine.assets.invoke("root", "meter", {})
 
-    def test_no_client_destinations_or_reflections(self):
+    def test_edit_endpoint_and_rotate_with_a_fresh_key(self):
+        self.save(provider="model", key=self.secret)
+        old = self.engine.model
+        fields = {
+            "provider": "model",
+            "model": "demo/agent",
+            "base": "https://second.example:8443/api/v1/",
+        }
+        self.save(400, **fields)
+        self.assertIs(self.engine.model, old)
+        other = secrets.token_urlsafe(28)
+        self.save(**fields, key=other)
+        self.assertEqual(
+            self.status()["model"], {"id": "demo/agent", "base": fields["base"][:-1]}
+        )
+        self.assertEqual(self.client.get("/api/state").json()["model"], fields["model"])
+        self.assertNotIn(other, self.client.get(self.endpoint).text)
+        self.save(400, provider="model", key=self.secret)  # stale key-only request
+
+        def respond(request):
+            self.assertEqual(str(request.url), fields["base"] + "chat/completions")
+            self.assertEqual(request.headers["Authorization"], "Bearer " + other)
+            self.assertEqual(json.loads(request.content)["model"], fields["model"])
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {"role": "assistant", "content": "ok"},
+                        }
+                    ]
+                },
+            )
+
+        self.engine.model.transport = httpx.MockTransport(respond)
+        self.assertEqual(self.engine.model([], [])["content"], "ok")
+        self.save(provider="model", clear=True)
+        self.assertFalse(self.status()["connected"])
+        self.assertIsNone(self.engine.model)
+
+    def test_reject_invalid_edits_without_replacing_active_model(self):
+        self.save(provider="model", key=self.secret)
+        old = self.engine.model
+        fields = dict(
+            provider="model",
+            base="https://valid.example/v1",
+            model="test",
+            key=self.secret,
+        )
+        for base in (
+            None,
+            [],
+            "",
+            " ",
+            "http://insecure.example",
+            "http://127.0.0.1:8080",
+            "https://user:pass@example.org",
+            "https://@example.org",
+            "https://bad.example:99999",
+            "https://bad.example:-5",
+            "https://bad.example/#",
+            "https://bad.example/path?key=" + self.secret,
+            "https://bad.example/" + self.secret,
+            "https://bad.example/v1/chat/completions/",
+            "https://bad.example\\other",
+            "https://[",
+            "https://bad host",
+        ):
+            self.save(400, **dict(fields, base=base))
+        for model in (None, {}, "", " ", "\x00", "n" * 257, self.secret):
+            self.save(400, **dict(fields, model=model))
+        self.save(400, **dict(fields, provider="brave"))
+        self.save(400, **dict(fields, provider="tool/meter"))
+        self.save(400, **dict(fields, key="", clear=True))
+        self.save(400, provider="model", key=self.secret, base=fields["base"])
+        self.assertIs(self.engine.model, old)
+        self.assertEqual(self.status()["model"]["base"], old.base)
+
+    def test_empty_defaults_and_host_managed_model(self):
+        for managed in (False, True):
+            with (
+                tempfile.TemporaryDirectory() as home,
+                patch.dict(os.environ, MIMICO_MODEL="", OPENAI_BASE_URL=""),
+            ):
+                if managed:
+                    self.save(provider="model", key=self.secret)
+                model = self.engine.model
+                app = create(home, model=model, extensions=[connections.register])
+                with TestClient(app, headers={"X-Mimico": "console"}) as client:
+                    dest = client.get(self.endpoint).json()["model"]
+                    self.assertEqual(dest, None if managed else {"id": "", "base": ""})
+                    self.assertEqual(
+                        client.post(
+                            self.endpoint,
+                            json={"provider": "model", "key": self.secret},
+                        ).status_code,
+                        400,
+                    )
+                    reply = client.post(
+                        self.endpoint,
+                        json={
+                            "provider": "model",
+                            "key": self.secret,
+                            "base": "https://custom.example/v1",
+                            "model": "new",
+                        },
+                    )
+                    self.assertEqual(reply.status_code, 400 if managed else 200)
+                    if managed:
+                        self.assertIs(app.state.engine.model, model)
+                    else:
+                        self.assertEqual(app.state.engine.model.model, "new")
+
+    def test_no_arbitrary_providers_or_reflections(self):
         for name in ("https://untrusted.example", "tool/other", "mwmbl", "off"):
             self.save(400, provider=name, key=self.secret)
         self.save(

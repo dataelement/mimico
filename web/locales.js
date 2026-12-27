@@ -1,5 +1,12 @@
 // Source keys are Simplified Chinese. Columns are English, Japanese, Spanish and French.
 export const strings = {
+  "在连接服务中填写 API 根地址、模型 ID 和密钥。由服务器管理的模型需在服务器上修改。":
+    [
+      "In Connections, enter the base URL, model ID and API key. Change server-managed models on the server.",
+      "「接続」でベース URL、モデル ID、API キーを入力します。サーバーで管理されるモデルはサーバー側で変更してください。",
+      "Introduce la URL base, el ID del modelo y la clave de API en Conexiones. Los modelos administrados por el servidor se cambian allí.",
+      "Dans Connexions, indiquez l’URL de base, l’identifiant du modèle et la clé API. Les modèles gérés par le serveur se modifient sur le serveur.",
+    ],
   初次体验: ["First steps", "はじめに", "Primeros pasos", "Premiers pas"],
   此刻: ["Now", "いま", "Ahora", "Maintenant"],
   最近进展: [

@@ -1,12 +1,12 @@
-// Only the human console opens this dialog. Destinations come from the host.
+// Only the human console opens this dialog. The host decides what is editable.
 const strings = {
   title: ["Connections", "连接服务", "接続設定", "Conexiones", "Connexions"],
   empty: [
-    "No services available. Set the service address on the host first.",
-    "尚无可配置的服务，请先在宿主设置服务地址。",
-    "サービスがありません。ホスト側で接続先を設定してください。",
-    "No hay servicios. Configura la dirección en el servidor.",
-    "Aucun service. Configurez une adresse sur le serveur.",
+    "No services can be edited here.",
+    "这里没有可编辑的服务。",
+    "ここで編集できるサービスはありません。",
+    "Aquí no hay servicios que puedas editar.",
+    "Aucun service modifiable ici.",
   ],
   pick: [
     "Select a service",
@@ -16,6 +16,36 @@ const strings = {
     "Choisissez un service",
   ],
   model: ["Model", "模型", "モデル", "Modelo", "Modèle"],
+  base: ["Base URL", "服务地址（Base URL）", "ベース URL", "URL base", "URL de base"],
+  modelId: ["Model ID", "模型 ID", "モデル ID", "ID del modelo", "ID du modèle"],
+  modelKey: [
+    "API key (required each time you save)",
+    "API 密钥（每次保存时重新输入）",
+    "API キー（保存するたびに入力）",
+    "Clave de API (obligatoria cada vez que guardes)",
+    "Clé API (à saisir à chaque enregistrement)",
+  ],
+  trust: [
+    "Only use an OpenAI-compatible provider you trust with your API key and conversation.",
+    "请选择可信的 OpenAI 兼容服务，密钥和对话都会发给它。",
+    "API キーと会話を送信するため、信頼できる OpenAI 互換サービスを選んでください。",
+    "El proveedor recibirá tu clave de API y tu conversación. Elige uno de confianza compatible con OpenAI.",
+    "Votre clé API et votre conversation seront transmises au fournisseur. Choisissez un service de confiance compatible avec OpenAI.",
+  ],
+  invalidBase: [
+    "Use an HTTPS base URL without credentials, query, fragment or /chat/completions.",
+    "请填写 HTTPS 服务根地址，不含凭据、查询参数、片段或 /chat/completions。",
+    "認証情報、クエリ、フラグメント、/chat/completions を除いた HTTPS ベース URL を入力してください。",
+    "Usa una URL base HTTPS sin credenciales, consulta, fragmento ni /chat/completions.",
+    "Utilisez une URL de base HTTPS sans identifiants, paramètres, fragment ni /chat/completions.",
+  ],
+  wrongField: [
+    "Enter your key only in the API key field.",
+    "请只在 API 密钥栏填写密钥。",
+    "キーは API キー欄にのみ入力してください。",
+    "Introduce la clave solo en el campo de clave de API.",
+    "Saisissez votre clé uniquement dans le champ Clé API.",
+  ],
   search: [
     "Web search",
     "联网搜索",
@@ -108,6 +138,27 @@ export function looksSensitive(text) {
   );
 }
 
+function validBase(base, preset) {
+  try {
+    const url = new URL(base);
+    const local =
+      url.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+      base === preset;
+    const authority = /^https?:\/\/([^/]+)/i.exec(base)?.[1];
+    return (
+      (url.protocol === "https:" || local) &&
+      !!authority &&
+      !/[@%]|:$/.test(authority) &&
+      url.port !== "0" &&
+      !/[\s\\?#]/.test(base) &&
+      !/\/chat\/completions\/*$/i.test(decodeURIComponent(url.pathname))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function guardMessages(language, enabled, refresh) {
   // Stop common accidental pastes before draft storage or a network request.
   function prevent(event) {
@@ -156,8 +207,12 @@ export async function openConnections(
     ${warn ? `<p role="alert">${tr("warn")}</p>` : ""}
     <select required hidden aria-label="${tr("pick")}"></select>
     <small class="target"></small>
+    <fieldset hidden disabled>
+      <label>${tr("base")}<input name="base" type="url" placeholder="https://api.example.com/v1" required maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label>${tr("modelId")}<input name="model" type="text" required maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    </fieldset>
     <small class="service-notice"></small><section class="credentials" hidden></section>
-    <label class="single" hidden>${tr("key")}<input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192"></label>
+    <label class="single" hidden><span></span><input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192"></label>
     <small class="privacy">${enabled ? tr("info") : ""}</small>
     <p hidden class="terms">${tr("query")} <a hidden href="https://mwmbl.org/terms" target="_blank" rel="noreferrer">${tr("terms")}</a></p>
     <small role="alert"></small>
@@ -165,17 +220,21 @@ export async function openConnections(
   </form>`;
   const el = (s) => d.querySelector(s);
   const select = el("select"),
-    input = el("input"),
+    modelFields = el("fieldset"),
+    base = el("input[name=base]"),
+    model = el("input[name=model]"),
+    input = el(".single input"),
     save = el(".apply"),
     clear = el(".remove"),
     error = el("small[role=alert]");
   const credentials = el(".credentials");
-  function wipe() {
-    for (const field of d.querySelectorAll("input")) field.value = "";
+  function wipeKeys() {
+    for (const field of d.querySelectorAll("input[type=password]"))
+      field.value = "";
   }
   document.body.append(d);
   d.onclose = () => {
-    wipe();
+    wipeKeys();
     d.remove();
   };
   el(".dismiss").onclick = () => d.close();
@@ -202,8 +261,7 @@ export async function openConnections(
   if (data.model)
     choices.push({
       id: "model",
-      name: tr("model") + " · " + data.model.id,
-      host: data.model.base,
+      name: [tr("model"), data.model.id].filter(Boolean).join(" · "),
       requires_key: true,
       active: data.connected,
     });
@@ -241,8 +299,13 @@ export async function openConnections(
     );
   function change() {
     const item = choices.find((c) => c.id === select.value);
+    const isModel = item?.id === "model";
     error.textContent = "";
-    wipe();
+    wipeKeys();
+    modelFields.disabled = modelFields.hidden = !isModel;
+    base.value = isModel ? data.model.base : "";
+    model.value = isModel ? data.model.id : "";
+    el(".single span").textContent = tr(isModel ? "modelKey" : "key");
     credentials.replaceChildren();
     credentials.hidden = !item?.fields;
     el(".service-notice").textContent =
@@ -256,41 +319,78 @@ export async function openConnections(
       label.append(field);
       credentials.append(label);
     }
-    el(".target").textContent =
-      item?.host || (item?.search && !item.requires_key ? tr("none") : "");
+    el(".target").textContent = isModel
+      ? tr("trust")
+      : item?.host || (item?.search && !item.requires_key ? tr("none") : "");
     input.required = !!item?.requires_key;
     el(".single").hidden = !input.required;
     el(".terms").hidden = !item?.search;
     el(".terms a").hidden = item?.id !== "mwmbl";
     clear.hidden = !(item?.active && !item.search);
     save.hidden = !item;
-    if (input.required) input.focus();
+    if (isModel && !base.value) base.focus();
+    else if (isModel && !model.value) model.focus();
+    else if (input.required) input.focus();
     else credentials.querySelector("input")?.focus();
   }
   select.value = choices.some((c) => c.id === initial) ? initial : "";
   select.onchange = change;
+  for (const field of [base, model])
+    field.oninput = () => {
+      wipeKeys();
+      error.textContent = "";
+      if (looksSensitive(field.value)) {
+        field.value = "";
+        error.textContent = tr("wrongField");
+      }
+    };
   change();
   async function apply(remove) {
     if (save.disabled || !select.value) return;
-    save.disabled = clear.disabled = select.disabled = true;
     const fields = [...credentials.querySelectorAll("input")];
-    const body = {
-      provider: select.value,
-      ...(remove
-        ? { clear: true }
-        : fields.length
-          ? {
-              fields: Object.fromEntries(
-                fields.map((field) => [
-                  field.dataset.field,
-                  field.value.trim(),
-                ]),
-              ),
-            }
-          : { key: input.value.trim() }),
-    };
+    const body = { provider: select.value };
+    if (remove) body.clear = true;
+    else if (fields.length)
+      body.fields = Object.fromEntries(
+        fields.map((field) => [field.dataset.field, field.value.trim()]),
+      );
+    else {
+      body.key = input.required ? input.value.trim() : "";
+      if (input.required && !body.key) {
+        input.value = "";
+        input.reportValidity();
+        return;
+      }
+      if (body.provider === "model") {
+        body.base = base.value.trim();
+        body.model = model.value.trim();
+        if (
+          [body.base, body.model].some(
+            (text) =>
+              looksSensitive(text) ||
+              (body.key.length >= 8 && text.includes(body.key)),
+          )
+        ) {
+          wipeKeys();
+          error.textContent = tr("wrongField");
+          return;
+        }
+        if (!validBase(body.base, data.model.base)) {
+          error.textContent = tr("invalidBase");
+          base.focus();
+          return;
+        }
+        if (!body.model) {
+          model.value = "";
+          model.reportValidity();
+          return;
+        }
+      }
+    }
+    save.disabled = clear.disabled = select.disabled = true;
+    for (const field of d.querySelectorAll("input")) field.readOnly = true;
     save.textContent = tr("saving");
-    wipe();
+    wipeKeys();
     try {
       await send(body);
       d.close();
@@ -298,6 +398,7 @@ export async function openConnections(
     } catch {
       error.textContent = tr("error");
     } finally {
+      for (const field of d.querySelectorAll("input")) field.readOnly = false;
       save.disabled = clear.disabled = select.disabled = false;
       save.textContent = tr("save");
     }

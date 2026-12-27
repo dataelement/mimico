@@ -6,7 +6,7 @@
 
 准备 [README](../README.md) 中的 Python 环境和隔离工具。安装本机 Docker，使用能访问 `/var/run/docker.sock` 的专用 Linux 账号。Docker 套接字权限很高，请将服务部署在可信环境中。仅在 rootless Docker 且需要将容器内 UID 0 映射到运行用户时，设置 `MIMICO_DSH_ROOTLESS_UID0=1`。
 
-从仓库根目录运行以下命令，替换服务地址和模型 ID。使用支持工具调用的 OpenAI 兼容 Chat Completions 服务。
+从仓库根目录运行以下命令。地址和模型 ID 两项可以省略，稍后在控制台填写。使用支持工具调用的 OpenAI 兼容 Chat Completions 服务。
 
 ```sh
 docker build -t mimico-harness:0.3.0rc2 harness
@@ -16,7 +16,7 @@ export MIMICO_MODEL=your-model-id
 python -m mimico --profile mimico --port 3001 --extension integrations.connections
 ```
 
-打开 [本机控制台](http://127.0.0.1:3001/)。通过「设置 → 连接服务」填入模型密钥，或在启动前通过密钥管理器注入 `OPENAI_API_KEY`。界面输入的密钥只在本次服务进程中有效。实际推理和业务 API 可能产生费用。主脑无需设置 `MIMICO_HARNESS` 或 `DEEPSEEK_API_KEY`。
+打开 [本机控制台](http://127.0.0.1:3001/)。通过「设置 → 连接服务」确认或编辑 API 根地址、模型 ID 并填入密钥，或在启动前通过密钥管理器注入 `OPENAI_API_KEY`。界面输入的密钥只在本次服务进程中有效。实际推理和业务 API 可能产生费用。主脑无需设置 `MIMICO_HARNESS` 或 `DEEPSEEK_API_KEY`。
 
 在新目录运行 `python -m mimico` 默认使用上述 DSH 配置。指定 `--gguf` 或 `--profile native` 可在新目录使用旧内核。重启时不带 `--profile` 可自动沿用原目录的内核。显式指定冲突的内核会被拒绝。要并行试用，请选择不同的 `MIMICO_HOME` 和端口。旧会话没有自动转换。Python 嵌入调用可显式传入 `create(profile="mimico")` 或 `profile="auto"`，省略该参数时保留旧版默认值。
 

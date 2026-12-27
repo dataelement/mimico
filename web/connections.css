@@ -1,10 +1,13 @@
 #connections {
   color: #f7f5ff;
-  width: min(92vw, 430px);
+  width: min(94vw, 460px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
   border-radius: 22px;
   border: 1px solid #927cc164;
   background: linear-gradient(145deg, #271f3a, #141023);
-  padding: 22px;
+  padding: clamp(14px, 4vw, 22px);
   box-shadow: 0 20px 90px #080416aa;
   font:
     15px/1.5 system-ui,
@@ -20,7 +23,7 @@
 }
 #connections form {
   display: grid;
-  gap: 14px;
+  gap: 12px;
   grid-template-columns: minmax(0, 1fr);
 }
 #connections form > div {
@@ -32,6 +35,22 @@
 #connections strong {
   font-size: 20px;
   letter-spacing: -0.04em;
+}
+#connections fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+#connections label {
+  display: block;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #e2dbf5;
+}
+#connections fieldset label + label {
+  margin-top: 12px;
 }
 #connections small,
 #connections p {
@@ -54,16 +73,26 @@
   padding: 11px;
   color: inherit;
   font: inherit;
+  font-size: 16px;
   margin: 0;
   width: 100%;
+  max-width: 100%;
   border-radius: 12px;
   text-align: left;
   letter-spacing: 0;
   min-width: 0;
 }
 #connections input {
-  margin-top: 6px;
-  font-size: 16px;
+  margin-top: 4px;
+  font-weight: 400;
+}
+#connections input:focus,
+#connections select:focus {
+  outline: 2px solid #bca2ff;
+  outline-offset: 1px;
+}
+#connections input:read-only {
+  opacity: 0.7;
 }
 #connections button {
   margin: 0;
@@ -112,7 +141,19 @@
 #connections .service-notice {
   color: #c4fc62;
 }
-#connections .credentials label {
-  display: block;
-  min-width: 0;
+@media (max-height: 690px), (max-width: 400px) {
+  #connections form {
+    gap: 9px;
+  }
+  #connections small,
+  #connections p {
+    font-size: 13px;
+  }
+  #connections input,
+  #connections select {
+    padding: 9px;
+  }
+  #connections fieldset label + label {
+    margin-top: 9px;
+  }
 }

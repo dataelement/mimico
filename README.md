@@ -46,7 +46,7 @@ Mimico 可以主动在对话里留言，未读时首页对话按钮会亮起。�
 
 ## 初次体验、联网搜索与连接服务
 
-按下节设置模型服务地址和 ID。需要从控制台输入临时密钥、使用新手引导或联网搜索时，可以按需启用这些扩展。
+如需在控制台配置模型、使用新手引导或联网搜索，可以按需启用这些扩展。
 
 ```sh
 python -m mimico --extension integrations.welcome \
@@ -55,14 +55,16 @@ python -m mimico --extension integrations.welcome \
 
 [初次体验](docs/first-steps.md)从模型配置开始，允许跳过。猜名试玩使用隔离实例。完成后可以选一张卡片，改好第一个正式目标再提交。电商广告、模型优化、行业情报、开源运营和美股模拟交易都是可编辑的目标草稿。选择卡片不安装工具，不会直接操作账户。
 
-- 「设置 → 连接服务」和对话框的钥匙按钮可以为宿主指定的模型、搜索服务或业务工具输入凭据。弹窗保存的密钥仅在当前服务进程内存中生效。首次调用服务时才会验证，服务重启后要重新填写。
+- 「设置 → 连接服务」和对话框的钥匙按钮可以配置模型地址、模型 ID 和密钥，也可以为搜索服务或业务工具输入凭据。弹窗保存的密钥仅在当前服务进程内存中生效。首次调用服务时才会验证，服务重启后要重新填写。
 - `web_search` 可选免密钥的 Mwmbl、自托管 SearXNG 或自备密钥的 Brave Search 和 Tavily。默认不向公开搜索服务发送查询。启用前请阅读[用途、许可和隐私限制](docs/first-steps.md#联网搜索与凭据)。
 
 普通 `python -m mimico` 不加载上述扩展。
 
 ## 接入模型
 
-**OpenAI 兼容的 Chat Completions** 适合编程和多工具任务。模型要支持函数调用和 `parallel_tool_calls=false`。在宿主的密钥管理器中注入 `OPENAI_API_KEY`，并使用服务商给出的完整 API 根路径及模型 ID。
+**OpenAI 兼容的 Chat Completions** 适合编程和多工具任务。模型要支持函数调用和 `parallel_tool_calls=false`。启用 `integrations.connections` 后，打开 `/#connect/model`，填写服务商的 HTTPS 根地址（例如 `https://your-provider.example/v1`）、模型 ID 和密钥。服务会追加 `/chat/completions`。每次更换地址都需重新输入密钥。
+
+若由宿主统一管理模型，在宿主的密钥管理器中注入 `OPENAI_API_KEY` 并设置以下环境变量。控制台不能覆盖宿主管理的连接。
 
 ```sh
 export OPENAI_BASE_URL=https://your-provider.example/v1

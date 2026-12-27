@@ -1072,13 +1072,17 @@ function templateSettings() {
 }
 function settings() {
   const dsh = root.runtime === "dsh";
-  const modelHelp = dsh
+  const modelHelp = state.connections
     ? t(
-        "在服务器上设置 MIMICO_MODEL、OPENAI_BASE_URL 和 OPENAI_API_KEY，然后重启服务。",
+        "在连接服务中填写 API 根地址、模型 ID 和密钥。由服务器管理的模型需在服务器上修改。",
       )
-    : t(
-        "在服务器上设置 MIMICO_MODEL、OPENAI_BASE_URL、OPENAI_API_KEY，或用 MIMICO_GGUF 指定本地 Qwen3 文件。修改后重启服务即可生效。",
-      );
+    : dsh
+      ? t(
+          "在服务器上设置 MIMICO_MODEL、OPENAI_BASE_URL 和 OPENAI_API_KEY，然后重启服务。",
+        )
+      : t(
+          "在服务器上设置 MIMICO_MODEL、OPENAI_BASE_URL、OPENAI_API_KEY，或用 MIMICO_GGUF 指定本地 Qwen3 文件。修改后重启服务即可生效。",
+        );
   const info = (items) =>
     items
       .map(([k, v]) => `<div class="row between">${esc(k)}${mono(v)}</div>`)
@@ -1322,7 +1326,7 @@ async function navigate() {
   else await refresh(true);
   if (service && state?.connections && location.hash === service[0]) {
     window.history.replaceState(null, "", "#settings");
-    openService("service/" + service[1]);
+    openService(service[1] === "model" ? "model" : "service/" + service[1]);
   }
 }
 function localizedState(s) {
@@ -1344,7 +1348,8 @@ function localizedState(s) {
     if (!a.sample) continue;
     const app = s.assets.find((v) => v.id === a.example_version);
     const spec = specs.get(app?.example_id);
-    const local = spec && a.task === spec.goal && exampleText(spec.id, lang, spec);
+    const local =
+      spec && a.task === spec.goal && exampleText(spec.id, lang, spec);
     if (local) {
       a.task = local.goal;
       a.name = local.title + " · " + t("示例");

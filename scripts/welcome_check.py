@@ -23,8 +23,86 @@ from test_welcome import Model, guess
 from integrations import connections, search, welcome
 from mimico.api import create
 
+KEY = "#connections .single input[type=password]"
+MODEL_URL = "#connections input[name=base]"
+MODEL_ID = "#connections input[name=model]"
 
-def check(out):
+
+def check_model_link(pg, base, host):
+    """Start without model settings and exercise the human-only connection link."""
+    posts = []
+
+    def record(request):
+        if request.url == base + "/api/connections" and request.method == "POST":
+            posts.append(request.post_data_json)
+
+    def open_model():
+        pg.goto(base + "/#connect/model")
+        pg.wait_for_selector(MODEL_URL)
+        assert pg.input_value("#connections select") == "model"
+        assert pg.is_editable(MODEL_URL) and pg.is_editable(MODEL_ID)
+        assert pg.input_value(KEY) == ""
+
+    def apply(url, model, key):
+        pg.fill(KEY, key)
+        pg.click("#connections .apply")
+        pg.wait_for_selector("#connections", state="detached")
+        assert posts[-1] == dict(provider="model", base=url, model=model, key=key)
+        assert host.model.base == url and host.model.model == model
+        assert host.model.key == key
+        assert key not in pg.content()
+        assert key not in pg.evaluate("JSON.stringify([sessionStorage,localStorage])")
+
+    pg.on("request", record)
+    pg.set_viewport_size({"width": 350, "height": 750})
+    open_model()
+    assert pg.input_value(MODEL_URL) == pg.input_value(MODEL_ID) == ""
+    assert not pg.is_visible("#connections .remove")
+    assert pg.locator("#connections").evaluate("d => d.scrollWidth <= d.clientWidth+1")
+    first, second = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+    url = "https://first.example/v1"
+    pg.fill(MODEL_URL, url + "/chat/completions")
+    pg.fill(MODEL_ID, "test-first")
+    pg.fill(KEY, first)
+    pg.click("#connections .apply")
+    assert pg.inner_text("#connections small[role=alert]").strip()
+    assert not posts and host.model is None
+    pg.fill(MODEL_URL, url)
+    assert pg.input_value(KEY) == ""
+    apply(url, "test-first", first)
+
+    open_model()
+    assert pg.input_value(MODEL_URL) == url
+    assert pg.input_value(MODEL_ID) == "test-first"
+    assert pg.is_visible("#connections .remove")
+    # Never carry an existing or partly entered key to a different destination.
+    pg.fill(KEY, first)
+    url = "https://second.example/v1"
+    pg.fill(MODEL_URL, url)
+    assert pg.input_value(KEY) == ""
+    pg.fill(KEY, first)
+    pg.fill(MODEL_ID, "test-second")
+    assert pg.input_value(KEY) == ""
+    assert pg.locator(KEY).evaluate("el => el.validity.valueMissing")
+    if pg.is_enabled("#connections .apply"):
+        pg.click("#connections .apply")
+    assert pg.is_visible(KEY)
+    assert len(posts) == 1 and host.model.key == first
+    apply(url, "test-second", second)
+
+    open_model()
+    assert pg.input_value(MODEL_URL) == url
+    assert pg.input_value(MODEL_ID) == "test-second"
+    pg.click("#connections .remove")
+    pg.wait_for_selector("#connections", state="detached")
+    assert len(posts) == 3 and posts[-1] == dict(provider="model", clear=True)
+    assert host.model is None
+    open_model()
+    assert not pg.is_visible("#connections .remove")
+    assert not host.s.all("SELECT * FROM goals")
+
+
+def check(out, *, preset=True):
     model = Model()
     model.steps = [
         guess("alan"),
@@ -45,6 +123,9 @@ def check(out):
         socket.socket() as sock,
         sync_playwright() as p,
     ):
+        if not preset:
+            for key in ("MIMICO_MODEL", "OPENAI_BASE_URL", "OPENAI_API_KEY"):
+                del os.environ[key]
         sock.bind(("127.0.0.1", 0))
         base = f"http://127.0.0.1:{sock.getsockname()[1]}"
         app = create(
@@ -87,6 +168,14 @@ def check(out):
             pg.set_default_timeout(30000)
             errors = []
             pg.on("pageerror", lambda e: errors.append(str(e)))
+            if not preset:
+                check_model_link(pg, base, host)
+                assert not errors, errors
+                b.close()
+                print(
+                    "Model direct link, empty configuration, edits, key rotation and removal OK"
+                )
+                return
 
             def step(name):
                 pg.wait_for_selector('body[data-step="' + name + '"]')
@@ -107,10 +196,12 @@ def check(out):
             assert not pg.is_visible('[data-act="name"]')
             snap("config")
             button("connect")
-            pg.wait_for_selector("#connections input")
+            pg.wait_for_selector(KEY)
             assert pg.input_value("#connections select") == "model"
+            assert pg.input_value(MODEL_URL) == "https://gateway.example/v1"
+            assert pg.input_value(MODEL_ID) == "test-gateway"
             temporary = secrets.token_urlsafe(24)
-            pg.fill("#connections input", temporary)
+            pg.fill(KEY, temporary)
             pg.click("#connections .apply")
             pg.wait_for_selector('[data-act="name"]')
             assert host.model.model == "test-gateway" and host.model.key == temporary
@@ -178,11 +269,12 @@ def check(out):
             pg.select_option("#lang", "en")
             button("connect")
             pg.select_option("#connections select", "brave")
-            assert pg.is_visible('#connections input[type="password"]')
-            pg.fill("#connections input", "test-only-credential")
+            assert pg.is_visible(KEY)
+            assert not pg.is_visible(MODEL_URL) and not pg.is_visible(MODEL_ID)
+            pg.fill(KEY, "test-only-credential")
             pg.select_option("#connections select", "mwmbl")
-            assert pg.input_value("#connections input") == ""
-            assert not pg.is_visible("#connections input")
+            assert pg.input_value(KEY) == ""
+            assert not pg.is_visible(KEY)
             snap("keys")
             pg.click("#connections .apply")
             pg.wait_for_selector("#connections", state="detached")
@@ -265,4 +357,5 @@ if __name__ == "__main__":
     path = parser.parse_args().screenshots
     if path:
         path.mkdir(parents=True, exist_ok=True)
+    check(None, preset=False)
     check(path)
