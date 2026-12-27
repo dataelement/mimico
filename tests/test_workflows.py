@@ -1,4 +1,4 @@
-"""Exercise the editable, offline demonstration loops through the native engine."""
+"""Exercise the offline example runner and its version-bound dashboards."""
 
 import tempfile
 import unittest

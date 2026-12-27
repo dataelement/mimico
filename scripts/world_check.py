@@ -18,7 +18,8 @@ def sample(count=0):
     assets = [
         {
             "id": 1,
-            "name": "solar",
+            "name": "demo-solar",
+            "example_id": "solar",
             "title": "示例",
             "kind": "app",
             "active": 1,
@@ -53,7 +54,7 @@ def sample(count=0):
                 {
                     "id": 3,
                     "kind": "app",
-                    "name": "app",
+                    "name": "solar",
                     "title": "自建看板",
                     "active": 1,
                     "owner": "root",
@@ -110,8 +111,11 @@ def check():
                 return request.fulfill(
                     json=dict(asset, code="print(42)", html="<p>看板内容</p>")
                 )
-            path = (WEB / (url.path[1:] or "index.html")).resolve()
-            if path.is_relative_to(WEB) and path.is_file():
+            root, file = WEB, url.path[1:] or "index.html"
+            if file.startswith("examples/ui/"):
+                root, file = WEB.parent / "examples/ui", file.removeprefix("examples/ui/")
+            path = (root / file).resolve()
+            if path.is_relative_to(root) and path.is_file():
                 return request.fulfill(path=path)
         errors.append(url.path)
         request.abort()

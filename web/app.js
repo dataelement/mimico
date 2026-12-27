@@ -54,10 +54,6 @@ const paths = {
   code: "M8 6l-6 6 6 6m8-12 6 6-6 6M14 3l-4 18",
   check: "M4 12l5 5L20 6",
   tokens: "M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10",
-  solar:
-    "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
-  media: "M3 4h18v16H3zM7 8h5v5H7zM15 8h2m-2 4h2M7 16h10",
-  portfolio: "M3 3v18h18M6 16l5-6 4 3 6-8m-4 0h4v4",
   zap: "M14 2 4 14h7l-1 8 10-12h-7z",
   device: "M2 4h20v13H2zM12 17v4m-5 0h10",
   alert: "M12 3 2 21h20zM12 9v5m0 3v.2",
@@ -351,8 +347,8 @@ function artwork() {
  <span class="sprite"><img class="wing w1" src="art/wing.svg" alt=""><img class="wing w2" src="art/wing.svg" alt=""><img src="art/${["sleeping", "paused"].includes(root.status) ? "rest" : "avatar"}.svg" alt="" class="bean"></span>
  <span class="state-glyph" aria-hidden="true">${{ sleeping: "z ᶻ", paused: "Ⅱ", running: "•••", queued: "•••", error: "!" }[root.status] || ""}</span></button>`;
 }
-function covers(a) {
-  const file = state.examples.some((t) => t.id === a.name) ? a.name : "custom";
+function covers(spec) {
+  const file = spec?.id || "custom";
   return `<img alt="" class="landscape" src="art/${esc(file)}.svg">`;
 }
 const statusNow = () =>
@@ -809,11 +805,13 @@ function applications(example = false) {
     ) +
     `<div class="grid">${apps
       .map((a) => {
-        const name = example ? a.id : a.name,
+        const name = example ? a.id : a.example_id,
           spec = state.examples.find((x) => x.id === name),
-          installed = assets.find((x) => x.kind === "app" && x.name === name);
+          installed = example
+            ? assets.find((x) => x.kind === "app" && x.example_id === name)
+            : a;
         const cmd = installed ? "open:" + installed.id : "example:" + name;
-        return `<article class="card appcard"><button class="cover" data-cmd="${cmd}" aria-label="${installed ? t("打开") : t("添加")} ${esc(a.title)}">${covers({ name })}</button><div class="pad"><div class="between"><h2>${esc(a.title)}</h2>${spec ? mono(t("模拟数据")) : ""}</div>
+        return `<article class="card appcard"><button class="cover" data-cmd="${cmd}" aria-label="${installed ? t("打开") : t("添加")} ${esc(a.title)}">${covers(spec)}</button><div class="pad"><div class="between"><h2>${esc(a.title)}</h2>${spec ? mono(t("模拟数据")) : ""}</div>
  <p class="sub clamp">${esc(spec?.description || a.description)}</p>
  <div class="actions">${example ? btn(t("运行示例"), "workflow:" + name, "primary", "play") : ""}${btn(installed ? t("打开看板") : t("添加看板"), cmd, example ? "ghost" : "primary", "goto")}${spec ? btn(t("作为目标"), "goal:" + name, "tiny") : ""}</div></div></article>`;
       })
@@ -912,7 +910,7 @@ function agents() {
     head(
       "agents",
       mono(
-        state.agents.filter((a) => a.status !== "stopped").length +
+        state.agents.filter((a) => !a.sample && a.status !== "stopped").length +
           " / " +
           state.max_agents,
       ),
@@ -921,7 +919,7 @@ function agents() {
     state.agents
       .map(
         (a) =>
-          `<div class="row" role="button" tabindex="0" data-cmd="agent:${a.id}">${a.parent ? box(["native", "dsh"].includes(a.runtime) ? "agents" : "device", "cyan") : '<img width="40" src="art/avatar.svg">'}<div class="grow"><h3>${esc(a.name)} <small>${a.parent ? "← " + esc(agent(a.parent)?.name) : t("根智能体")}</small></h3><p class="sub cut">${esc(a.parent ? a.task : t("自主调度、环境交互与长期记忆"))}</p><small>${esc(runtimeLabel(a.runtime))} · ${a.wakes} ${t("次唤醒 ·")} ${a.turns} ${t("轮推理")}</small></div>${badge(a.status)}${ic("next", 14)}</div>`,
+          `<div class="row" role="button" tabindex="0" data-cmd="agent:${a.id}">${a.parent ? box(a.sample || ["native", "dsh"].includes(a.runtime) ? "agents" : "device", "cyan") : '<img width="40" src="art/avatar.svg">'}<div class="grow"><h3>${esc(a.name)} <small>${a.parent ? "← " + esc(agent(a.parent)?.name) : t("根智能体")}</small></h3><p class="sub cut">${esc(a.parent ? a.task : t("自主调度、环境交互与长期记忆"))}</p><small>${esc(runtimeLabel(a.runtime))} · ${a.wakes} ${t("次唤醒 ·")} ${a.turns} ${t("轮推理")}</small></div>${badge(a.status)}${ic("next", 14)}</div>`,
       )
       .join("") +
     '</div><div class="card">' +
@@ -1000,7 +998,7 @@ function tools() {
 function personOptions() {
   return Object.fromEntries(
     state.agents
-      .filter((a) => a.status !== "stopped")
+      .filter((a) => !a.sample && a.status !== "stopped")
       .map((a) => [a.id, a.name]),
   );
 }
@@ -1336,16 +1334,17 @@ function localizedState(s) {
   )
     primary.task = t("遵循人类的目标和反馈，如实汇报结果。");
   for (const a of s.assets) {
-    const spec = specs.get(a.name);
-    const local = spec && exampleText(a.name, lang);
+    const spec = specs.get(a.example_id);
+    const local = spec && exampleText(spec.id, lang, spec);
     if (local && a.title === spec.title) a.title = local.title;
     if (a.kind === "runtime" && a.title.endsWith(" · 运行程序"))
       a.title = a.title.slice(0, -" · 运行程序".length) + " · " + t("运行程序");
   }
   for (const a of s.agents) {
     if (!a.sample) continue;
-    const spec = s.examples.find((x) => a.task === x.goal);
-    const local = spec && exampleText(spec.id, lang);
+    const app = s.assets.find((v) => v.id === a.example_version);
+    const spec = specs.get(app?.example_id);
+    const local = spec && a.task === spec.goal && exampleText(spec.id, lang, spec);
     if (local) {
       a.task = local.goal;
       a.name = local.title + " · " + t("示例");
@@ -1353,7 +1352,7 @@ function localizedState(s) {
   }
   s.examples = s.examples.map((item) => ({
     ...item,
-    ...exampleText(item.id, lang),
+    ...exampleText(item.id, lang, item),
   }));
   return s;
 }
@@ -1440,7 +1439,10 @@ function launch(a, container) {
   $("iframe").srcdoc =
     "<!doctype html>" +
     bridge +
-    localizedExampleHtml(a.name, a.html, lang).replace(/<!doctype[^>]*>/i, "");
+    (a.example_id
+      ? localizedExampleHtml(a.example_id, a.html, lang)
+      : a.html
+    ).replace(/<!doctype[^>]*>/i, "");
 }
 window.addEventListener("message", async (e) => {
   const target = $("iframe")?.contentWindow;
@@ -1641,12 +1643,10 @@ async function execute(cmd) {
           t("描述你的长期目标或想探索的问题…"),
           true,
         ) +
-        `<small>${spec && !assets.some((j) => j.name === id) ? t("提交后将自动安装对应的模拟看板。") : root.status === "paused" ? t("主脑已暂停，目标将保留至继续运行。") : t("目标将添加到主脑，并触发一次唤醒。")}</small>`,
+        `<small>${spec && !assets.some((j) => j.example_id === id) ? t("提交后将自动安装对应的模拟看板。") : root.status === "paused" ? t("主脑已暂停，目标将保留至继续运行。") : t("目标将添加到主脑，并触发一次唤醒。")}</small>`,
       t("添加目标"),
       async (d) => {
-        if (spec && !assets.some((j) => j.name === id))
-          await act("example", { name: id }, "");
-        await act("goal", d, t("目标已添加"));
+        await act("goal", spec ? { ...d, name: spec.id } : d, t("目标已添加"));
         location.hash = "goals";
       },
     );
@@ -1811,7 +1811,7 @@ async function execute(cmd) {
     );
   if (k === "version") {
     const v = await api("version/" + i);
-    const manage = v.kind !== "runtime" && v.active;
+    const manage = v.kind !== "runtime" && v.active && !v.example_id;
     return modal(
       v.title + " · v" + v.id,
       `<div class="pad list"><p>${esc(t(v.description))}</p><div class="actions">

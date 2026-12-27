@@ -49,9 +49,7 @@ def main():
         from .store import ROOT
 
         for path in sorted((ROOT / "examples").glob("*/meta.json")):
-            key = path.parent.name
-            if not engine.s.all("SELECT 1 FROM versions WHERE name=?", key):
-                engine.assets.example(key)
+            engine.assets.example(path.parent.name)
     uvicorn.run(app, host=args.bind, port=args.port, access_log=False)
 
 

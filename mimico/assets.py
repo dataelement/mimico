@@ -8,8 +8,8 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from . import sandbox
-from .store import ROOT, dump
+from . import examples, sandbox
+from .store import dump
 
 SLUG = re.compile(r"^[a-z][a-z0-9_-]{0,47}$")
 
@@ -64,7 +64,30 @@ class Assets:
     def live(self, name):
         return self.s.one("SELECT * FROM versions WHERE name=? AND active=1", name)
 
+    def bound_example(self, actor):
+        return self.s.one(
+            """SELECT v.* FROM versions v JOIN agents a ON v.id=a.example_version
+            WHERE a.id=? AND a.notify=-1 AND v.active AND v.example_id IS NOT NULL""",
+            actor,
+        )
+
+    def is_sample(self, actor):
+        return actor != "root" and bool(
+            self.s.all("SELECT 1 FROM agents WHERE id=? AND notify=-1", actor)
+        )
+
     def allow(self, actor, rec):
+        if self.is_sample(actor):
+            if rec["id"] != self.bound_example(actor)["id"]:
+                raise ValueError("示例只能调用绑定的模拟看板")
+            return
+        if rec["example_id"] is not None:
+            if actor != "root" or not self.s.all(
+                "SELECT 1 FROM goals WHERE status='active' AND example_version=?",
+                rec["id"],
+            ):
+                raise ValueError("请先在示例库中将此看板设为目标")
+            return
         if actor in ("root", rec["owner"]):
             return
         if rec["kind"] == "runtime" or not self.s.all(
@@ -76,10 +99,20 @@ class Assets:
             raise ValueError("此能力尚未分配给该智能体")
 
     def catalog(self, actor):
+        if self.is_sample(actor):
+            return self.s.all(
+                """SELECT v.example_id AS name,kind,owner,description FROM versions v
+                JOIN agents a ON v.id=a.example_version
+                WHERE a.id=? AND v.active AND v.example_id IS NOT NULL""",
+                actor,
+            )
         rows = self.s.all(
             """SELECT name,kind,owner,description FROM versions
-        WHERE active=1 AND kind!='runtime' AND (?='root' OR owner=? OR name IN
+        WHERE active=1 AND kind!='runtime' AND (example_id IS NULL OR
+        (?='root' AND id IN (SELECT example_version FROM goals WHERE status='active')))
+        AND (?='root' OR owner=? OR name IN
         (SELECT name FROM grants WHERE agent IN ('*',?)))""",
+            actor,
             actor,
             actor,
             actor,
@@ -99,6 +132,8 @@ class Assets:
 
     def share(self, actor, name, target, grant=True):
         rec = self.live(name)
+        if rec["example_id"] or self.is_sample(target):
+            raise ValueError("示例看板与示例流程不能重新分配")
         if actor not in (rec["owner"], "root") or rec["kind"] == "runtime":
             raise ValueError("无权分配")
         if target != "*":
@@ -138,17 +173,27 @@ class Assets:
             asset = self.live(name)
             if asset["kind"] == "runtime" or asset["id"] != version:
                 raise ValueError("请刷新版本后再操作")
-            output = self.invoke("root", name, payload)
+            # Explicit console access is pinned to the displayed version.
+            output = self._local(asset, payload)
             self.s.log(
                 "root", "app", asset["title"], {"version": version, "payload": payload}
             )
             return output
 
+    def _local(self, rec, payload):
+        work = self.base / rec["name"]
+        work.mkdir(exist_ok=True)
+        return self._run(work, rec["code"], payload)
+
     def invoke(self, actor, name, payload):
         valid(name)
+        if self.is_sample(actor):
+            app = self.bound_example(actor)
+            if name != app["example_id"]:
+                raise ValueError("示例只能调用绑定的模拟看板")
+            with self.locks[app["name"]]:
+                return self._local(self.bound_example(actor), payload)
         with self.locks[name]:
-            work = self.base / name
-            work.mkdir(exist_ok=True)
             if name in self.external:
                 spec = self.external[name]
                 if name not in [r["name"] for r in self.catalog(actor)]:
@@ -177,10 +222,25 @@ class Assets:
                     return response.json()
             rec = self.live(name)
             self.allow(actor, rec)
-            return self._run(work, rec["code"], payload)
+            return self._local(rec, payload)
 
     def install(
         self, actor, name, title, description, code, kind="tool", html="", probe=None
+    ):
+        return self._install(actor, name, title, description, code, kind, html, probe)
+
+    def _install(
+        self,
+        actor,
+        name,
+        title,
+        description,
+        code,
+        kind,
+        html,
+        probe,
+        *,
+        example_id=None,
     ):
         valid(name)
         if (
@@ -228,8 +288,18 @@ class Assets:
             with self.s.db(True) as db:
                 db.execute("UPDATE versions SET active=0 WHERE name=?", (name,))
                 vid = db.execute(
-                    "INSERT INTO versions(ts,name,kind,owner,title,description,code,html,active) VALUES(?,?,?,?,?,?,?,?,1)",
-                    (time.time(), name, kind, owner, title, description, code, html),
+                    "INSERT INTO versions(ts,name,kind,owner,title,description,code,html,example_id,active) VALUES(?,?,?,?,?,?,?,?,?,1)",
+                    (
+                        time.time(),
+                        name,
+                        kind,
+                        owner,
+                        title,
+                        description,
+                        code,
+                        html,
+                        example_id,
+                    ),
                 ).lastrowid
                 self.s.log(
                     actor,
@@ -251,16 +321,4 @@ class Assets:
         return {"version": version}
 
     def example(self, key):
-        path = ROOT / "examples" / valid(key)
-        if not (path / "meta.json").is_file():
-            raise KeyError(key)
-        meta = json.loads((path / "meta.json").read_text())
-        return self.install(
-            "root",
-            key,
-            meta["title"],
-            meta["api"],
-            (path / "backend.py").read_text(),
-            "app",
-            (path / "index.html").read_text(),
-        )
+        return examples.install(self, valid(key))

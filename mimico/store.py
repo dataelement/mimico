@@ -41,10 +41,22 @@ class Store:
             CREATE TABLE IF NOT EXISTS grants(name TEXT, agent TEXT, PRIMARY KEY(name, agent));
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
             """)
-            if not any(
-                r["name"] == "goal_id" for r in db.execute("PRAGMA table_info(inbox)")
+            db.execute("BEGIN IMMEDIATE")
+            for table, column, kind in (
+                ("inbox", "goal_id", "INTEGER"),
+                ("agents", "example_version", "INTEGER"),
+                ("goals", "example_version", "INTEGER"),
+                ("versions", "example_id", "TEXT"),
             ):
-                db.execute("ALTER TABLE inbox ADD COLUMN goal_id INTEGER")
+                if not any(
+                    r["name"] == column
+                    for r in db.execute(f"PRAGMA table_info({table})")
+                ):
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+                    if table == "versions":
+                        from .examples import identify_legacy
+
+                        identify_legacy(db)
 
     @contextmanager
     def db(self, write=False):

@@ -171,6 +171,22 @@ def run(url):
             and "请比较储能方案" in e["text"]
             for e in snapshot()["events"]
         )
+        # Only an explicit example goal binds the corresponding version.
+        nav("examples")
+        click("goal:portfolio")
+        pg.wait_for_selector("#editor textarea")
+        assert pg.input_value("#editor textarea") == next(
+            x["goal"] for x in snapshot()["examples"] if x["id"] == "portfolio"
+        )
+        pg.fill("#editor textarea", "编辑后再提交")
+        submit()
+        pg.wait_for_selector('[data-cmd="goalitem:2"]')
+        state = snapshot()
+        assert state["goals"][0]["title"] == "编辑后再提交"
+        assert state["goals"][0]["example_version"] == next(
+            v["id"] for v in state["assets"] if v["example_id"] == "portfolio"
+        )
+        assert state["goals"][1]["example_version"] is None
         nav("brain")
         click("context:root")
         pg.wait_for_selector("text=受保护", state="attached")

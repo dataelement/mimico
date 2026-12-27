@@ -3,8 +3,7 @@ import { runtimeLabel } from "./runtime-ui.js";
 
 // Derive the island from the current inventory. Never count inactive versions
 // or replay previous events to invent buildings that no longer exist.
-export function islandInventory({ agents, assets, examples, environment }) {
-  const demos = new Set(examples.map((item) => item.id));
+export function islandInventory({ agents, assets, environment }) {
   const agentsHere = agents.filter(
     (a) => a.id !== "root" && !a.sample && a.status !== "stopped",
   );
@@ -12,11 +11,7 @@ export function islandInventory({ agents, assets, examples, environment }) {
     apps = [],
     versions = new Map();
   for (const asset of assets) {
-    if (
-      asset.kind === "runtime" ||
-      (asset.kind === "app" && demos.has(asset.name))
-    )
-      continue;
+    if (asset.kind === "runtime" || asset.example_id) continue;
     versions.set(asset.name, (versions.get(asset.name) || 0) + 1);
     if (!asset.active) continue;
     if (asset.kind === "app") apps.push(asset);

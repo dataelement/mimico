@@ -1,5 +1,5 @@
 import { lang, languages, preference } from "./i18n.js";
-import { goalIdeas, ideaCards, bindIdeas, paperGoal } from "./goal-ideas.js";
+import { goalIdeas, ideaCards, bindIdeas, goalForHash } from "./goal-ideas.js";
 import {
   connectionTitle,
   guardMessages,
@@ -22,7 +22,8 @@ let language = lang,
   timer,
   nickname = "",
   goal = w.goalText;
-let realGoal = location.hash === "#paper" ? paperGoal(language) : "",
+const linkedGoal = goalForHash(language, location.hash);
+let realGoal = linkedGoal,
   hasConnections = false,
   modelTarget = false,
   firstGoal = true;
@@ -41,10 +42,10 @@ $("#lang").onchange = (e) => {
     localStorage.setItem(preference, language);
   } catch {}
   if (goal === old.goalText) goal = w.goalText;
-  const selected = goalIdeas[previousLanguage].ideas.findIndex(
+  const selected = goalIdeas[previousLanguage].ideas.find(
     (item) => item.text === realGoal,
   );
-  if (selected !== -1) realGoal = goalIdeas[language].ideas[selected].text;
+  if (selected) realGoal = goalForHash(language, "#" + selected.id) || realGoal;
   render();
 };
 async function request(path, body) {
@@ -223,7 +224,7 @@ async function perform(action, body) {
     view = game.status === "ready" ? "intro" : "board";
     if (
       action === "check" &&
-      ["#goals", "#paper"].includes(location.hash) &&
+      (location.hash === "#goals" || linkedGoal) &&
       !["running", "waiting"].includes(game.status)
     )
       view = "finish";

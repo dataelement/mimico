@@ -108,16 +108,19 @@ def create(home=None, model=None, *, extensions=(), profile=None):
             sandbox=engine.ready,
             max_agents=engine.max_agents,
             max_turns=engine.limit,
-            agents=s.all("""SELECT id,parent,runtime,name,status,ts,task,reason,job,due,seed AS template,wakes,turns,cost,step,result,(notify=-1) AS sample,
+            agents=s.all("""SELECT id,parent,runtime,name,status,ts,task,reason,job,due,seed AS template,wakes,turns,cost,step,result,(notify=-1) AS sample,example_version,
             coalesce(json_extract(checkpoint,'$.edits'),0) edits FROM agents ORDER BY rowid"""),
             goals=s.all("SELECT * FROM goals ORDER BY id DESC"),
             events=s.all(
                 "SELECT id,ts,agent,kind,text FROM events ORDER BY id DESC LIMIT 120"
             ),
             assets=s.all(
-                "SELECT id,ts,name,title,description,kind,active,owner FROM versions ORDER BY id DESC"
+                "SELECT id,ts,name,title,description,kind,active,owner,example_id FROM versions ORDER BY id DESC"
             ),
-            grants=s.all("SELECT * FROM grants"),
+            grants=s.all("""SELECT name,agent FROM grants
+                WHERE agent NOT IN (SELECT id FROM agents WHERE notify=-1)
+                UNION ALL SELECT v.name,a.id FROM versions v JOIN agents a
+                ON a.example_version=v.id WHERE v.active AND a.notify=-1"""),
             environment=[
                 {k: v[k] for k in ("name", "description")}
                 for v in engine.assets.external.values()
@@ -155,7 +158,12 @@ def create(home=None, model=None, *, extensions=(), profile=None):
     @app.post("/api/action/{act}")
     def action(act: str, b: Action):
         if act == "goal":
-            return engine.goal(title=b.text, id=b.id, status=b.status or "active")
+            return engine.goal(
+                title=b.text,
+                id=b.id,
+                status=b.status or "active",
+                example=b.name or None,
+            )
         if act == "feedback":
             return engine.send(b.agent, b.text)
         if act in ("pause", "resume", "wake", "stop"):
@@ -192,5 +200,6 @@ def create(home=None, model=None, *, extensions=(), profile=None):
     # Only the host chooses which code runs outside the agent sandbox.
     for register in extensions:
         register(app)
+    app.mount("/examples/ui", StaticFiles(directory=ROOT / "examples" / "ui"))
     app.mount("/", StaticFiles(directory=ROOT / "web", html=True))
     return app

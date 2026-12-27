@@ -2,7 +2,37 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { languages } from "../web/i18n.js";
 import { connectionTitle, looksSensitive } from "../web/connections.js";
-import { bindIdeas, goalIdeas, ideaCards, paperGoal } from "../web/goal-ideas.js";
+import {
+  bindIdeas,
+  goalForHash,
+  goalIdeas,
+  ideaCards,
+  paperGoal,
+} from "../web/goal-ideas.js";
+import { goalIdeas as examples } from "../examples/ui/goal-ideas.config.js";
+
+test("welcome links resolve only to configured examples in the chosen language", () => {
+  assert.equal(goalIdeas, examples);
+  const ids = examples.en.ideas.map(({ id }) => id).sort();
+  assert.equal(new Set(ids).size, ids.length);
+  for (const lang of Object.keys(languages)) {
+    const { ideas } = examples[lang];
+    assert.deepEqual(ideas.map(({ id }) => id).sort(), ids);
+    for (const { id, text } of ideas) {
+      assert.match(id, /^[a-z][a-z0-9-]+$/);
+      assert.equal(goalForHash(lang, "#" + id), text);
+      assert.ok(ideaCards(lang).includes(`data-idea-id="${id}"`));
+    }
+    for (const hash of [
+      "",
+      "#goals",
+      "#unknown",
+      "#paper?submit=1",
+      "#__proto__",
+    ])
+      assert.equal(goalForHash(lang, hash), "");
+  }
+});
 
 test("all five languages offer five editable suggestions and a connection dialog", () => {
   for (const lang of Object.keys(languages)) {
@@ -14,6 +44,7 @@ test("all five languages offer five editable suggestions and a connection dialog
     const html = ideaCards(lang);
     assert.equal(html.match(/type="button"/g).length, 5);
     assert.equal(html.match(/<svg /g).length, 5);
+    assert.equal(html.match(/<svg [^>]*><path /g).length, 5);
     ideas.forEach(({ title, text }, i) => {
       assert.ok(html.includes(title));
       assert.ok(html.includes('data-idea="' + i + '"'));

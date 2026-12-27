@@ -14,13 +14,12 @@ const names = ["media", "portfolio", "solar"];
 
 for (const name of names) {
   const page = source(name);
+  const metadata = JSON.parse(source(name, "meta.json"));
+  const spec = Object.freeze({ ...metadata, id: name });
   test(`${name} only localizes the unchanged built-in revision`, () => {
     assert.equal(isOriginalExample(name, page), true);
     assert.equal(localizedExampleHtml(name, page, "zh"), page);
-    assert.deepEqual(
-      exampleText(name, "zh"),
-      JSON.parse(source(name, "meta.json")),
-    );
+    assert.deepEqual(exampleText(name, "zh", metadata), metadata);
     assert.equal(
       localizedExampleHtml(name, page),
       localizedExampleHtml(name, page, "en"),
@@ -33,16 +32,30 @@ for (const name of names) {
       localizedExampleHtml(name, page + "<script></script>"),
       page + "<script></script>",
     );
-    assert.equal(exampleText("__proto__", "fr"), null);
+    assert.equal(exampleText("__proto__", "fr", metadata), null);
     assert.equal(
       localizedExampleHtml(name, page, '"><script>'),
       localizedExampleHtml(name, page),
     );
   });
 
+  test(`${name} keeps edited source metadata intact across all locales`, () => {
+    const variants = [
+      null,
+      undefined,
+      { id: name },
+      { ...spec, id: "other" },
+      ...Object.keys(metadata).map((key) => ({ ...spec, [key]: spec[key] + "!" })),
+    ];
+    for (const lang of ["en", "ja", "es", "fr", "zh"]) {
+      for (const changed of variants)
+        assert.equal(exampleText(name, lang, changed), null);
+    }
+  });
+
   for (const lang of ["en", "ja", "es", "fr", "zh"]) {
     test(`${name}: ${lang} labels, metadata and executable script`, () => {
-      const text = exampleText(name, lang);
+      const text = exampleText(name, lang, spec);
       const html = localizedExampleHtml(name, page, lang);
       for (const key of ["title", "description", "goal", "api"])
         assert.ok(text[key]);

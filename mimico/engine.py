@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import httpx
 
-from . import dsh, harness, protocol, sandbox
+from . import dsh, examples, harness, protocol, sandbox
 from .assets import Assets, valid
 from .clm import CLM
 from .content import read_local
@@ -157,10 +157,9 @@ class Engine:
         template=None,
         parent="root",
         *,
-        sample=None,
         seed=None,
     ):
-        if self.dsh_root and not sample:
+        if self.dsh_root:
             # "native" is the original console spelling of an in-process
             # choice. New DSH instances do not read or run Native templates.
             if runtime == "native":
@@ -182,25 +181,24 @@ class Engine:
             raise ValueError("DeepSeek Harness 未配置")
         aid = uuid.uuid4().hex[:12] if parent else "root"
         with self.create_lock:
-            # Only the console's explicit workflow action can select a bundled
-            # example. This does not give the parent a spawn tool.
             if (
                 parent
-                and not sample
                 and not self.dsh_root
                 and not profiles[self.s.agent(parent)["template"]]["agents"]
             ):
                 raise ValueError("此模板未启用多智能体")
             if (
-                len(self.s.all("SELECT id FROM agents WHERE status!='stopped'"))
+                len(
+                    self.s.all(
+                        "SELECT id FROM agents WHERE status!='stopped' AND notify!=-1"
+                    )
+                )
                 >= self.max_agents
             ):
                 raise ValueError("已达到智能体数量上限")
             if runtime == "native":
                 profile = profiles[template]
                 script = ROOT / "templates" / profile.get("program", "brain.py")
-                if sample:
-                    script = ROOT / "examples" / valid(sample) / "workflow.py"
                 source = script.read_text()
                 if self.ready:
                     self.assets.install(
@@ -232,23 +230,12 @@ class Engine:
                 f"{name} · {runtime}",
                 {"agent": aid, "task": task},
             )
-            if sample:
-                self.s.execute("UPDATE agents SET notify=-1 WHERE id=?", aid)
-                self.assets.share("root", sample, aid)
             if parent:
                 self.send(aid, task, parent)
         return {"agent": aid}
 
     def example_run(self, key):
-        path = ROOT / "examples" / valid(key)
-        if not (path / "workflow.py").is_file():
-            raise KeyError(key)
-        meta = json.loads((path / "meta.json").read_text())
-        if not self.s.all("SELECT 1 FROM versions WHERE name=? AND active=1", key):
-            self.assets.example(key)
-        return self.spawn(
-            meta["title"] + " · 示例", meta["goal"], template="minimal", sample=key
-        )
+        return examples.launch(self, valid(key))
 
     @staticmethod
     def _queue(db, aid, text, sender, goal_id=None):
@@ -282,16 +269,36 @@ class Engine:
         self.signal.set()
         return {"queued": True, "event_id": event_id}
 
-    def goal(self, actor="human", title=None, id=None, result="", status="done"):
+    def goal(
+        self,
+        actor="human",
+        title=None,
+        id=None,
+        result="",
+        status="done",
+        *,
+        example=None,
+    ):
         if actor != "human" and actor != "root":
             raise ValueError("请将目标建议发送给主脑")
+        if id is None and (not title or not title.strip() or len(title) > 3000):
+            raise ValueError("请输入 1–3000 字的目标")
+        if example and (actor != "human" or id is not None):
+            raise ValueError("只有用户新建目标时可以选择示例")
+        version = self.assets.example(example)["version"] if example else None
         with self.s.db(True) as db:
             if id is None:
-                if not title or not title.strip() or len(title) > 3000:
-                    raise ValueError("请输入 1–3000 字的目标")
+                if (
+                    version
+                    and not db.execute(
+                        "SELECT 1 FROM versions WHERE id=? AND active AND example_id=?",
+                        (version, example),
+                    ).fetchone()
+                ):
+                    raise ValueError("请刷新版本后再操作")
                 id = db.execute(
-                    "INSERT INTO goals(title,status,author,ts) VALUES(?,?,?,?)",
-                    (title, "active", actor, time.time()),
+                    "INSERT INTO goals(title,status,author,ts,example_version) VALUES(?,?,?,?,?)",
+                    (title, "active", actor, time.time(), version),
                 ).lastrowid
                 text = f"目标 #{id} · {title}"
                 self._queue(db, "root", text, actor, id)
@@ -526,7 +533,9 @@ class Engine:
                         )
                         self.s.log(aid, "relay", "等待设备领取任务", {"job": jid}, db)
                 return
-            if a["runtime"] == "dsh":
+            if a["notify"] == -1:
+                result = examples.run(self, a, events)
+            elif a["runtime"] == "dsh":
                 result = dsh.run(self, a, events)
             elif a["runtime"] == "deepseek-harness":
                 result = harness.run_harness(text, self.s.home / "workers" / aid, aid)
@@ -764,7 +773,7 @@ class Engine:
             return self.spawn(parent=aid, **args)
         if name == "agents":
             return self.s.all(
-                "SELECT id,parent,status,name,substr(result,1,500) result FROM agents"
+                "SELECT id,parent,status,name,substr(result,1,500) result FROM agents WHERE notify!=-1"
             )
         if name == "message":
             return self.send(args["agent"], args["text"], aid)
