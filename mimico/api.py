@@ -30,10 +30,10 @@ class Action(BaseModel):
     grant: bool = True
 
 
-def create(home=None, model=None, *, extensions=()):
+def create(home=None, model=None, *, extensions=(), profile=None):
     base = Path(home or os.getenv("MIMICO_HOME", ROOT / ".var"))
     template = os.getenv("MIMICO_TEMPLATE") or os.getenv("MIMICO_SEED", "default")
-    engine = Engine(base, model or configured(), template=template)
+    engine = Engine(base, model or configured(), template=template, profile=profile)
     s = engine.s
 
     @asynccontextmanager
@@ -103,7 +103,8 @@ def create(home=None, model=None, *, extensions=()):
             expression=latest("expression", now),
             model=getattr(engine.model, "model", None),
             harness=engine.dsh,
-            templates=templates(),
+            profile="mimico" if engine.dsh_root else None,
+            templates={} if engine.dsh_root else templates(),
             sandbox=engine.ready,
             max_agents=engine.max_agents,
             max_turns=engine.limit,

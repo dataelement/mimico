@@ -7,8 +7,16 @@ import {
 } from "./connections.js";
 import { lang, locale, t, languages, preference } from "./i18n.js";
 import { exampleText, localizedExampleHtml } from "./example-locales.js";
-import { stories, stepText, stepName, systemText, wakeText } from "./story.js";
+import {
+  alarmReason,
+  stories,
+  stepText,
+  stepName,
+  systemText,
+  wakeText,
+} from "./story.js";
 import { islandDirectory, islandMarkers, locations } from "./world.js";
+import { runtimeLabel, runtimeOptions, dshDetails } from "./runtime-ui.js";
 const $ = (q) => document.querySelector(q),
   dlg = $("dialog");
 const paths = {
@@ -127,6 +135,8 @@ const kinds = {
   release: [t("发布版本"), "examples"],
   restore: [t("切换版本"), "clock"],
   warning: [t("调用异常"), "alert", "orange"],
+  retry: [t("已安排自动重试"), "clock", "orange"],
+  resume: [t("恢复模型请求"), "zap", "lime"],
   edit: [t("上下文编辑"), "brain"],
   relay: [t("外部任务"), "device"],
   share: [t("能力分配"), "agents"],
@@ -410,9 +420,11 @@ function recent() {
                     : t("有新结果")
                   : r.entry?.status === "paused"
                     ? t("已暂停")
-                    : e.kind === "tool"
-                      ? t("收到结果")
-                      : t("进行中");
+                    : e.kind === "retry"
+                      ? t("等待重试")
+                      : e.kind === "tool"
+                        ? t("收到结果")
+                        : t("进行中");
         const action = goal ? "goalitem:" + goal.id : "event:" + e.id;
         return `<article class="entry">
    <div class="meta"><span class="${failed ? "danger" : ended ? "lime" : "purple"}">${ic(failed ? "alert" : ended ? "check" : "clock", 15)}${status}</span><time>${fmt(e.ts)}</time></div>
@@ -694,7 +706,7 @@ function showFrame() {
  <h2>${esc(stepName(item))}</h2><p></p><div class="quick">${btn(t("详情"), "event:" + item.id, "glass", "goto")}${btn(t("针对这一步反馈"), "remark:" + item.id, "glass", "feedback")}</div>`;
   const copy = frame.querySelector("p");
   copy.textContent = stepText(item);
-  if (["call", "tool", "warning", "expression"].includes(item.kind))
+  if (["call", "tool", "warning", "retry", "expression"].includes(item.kind))
     api("events/" + item.id)
       .then((v) => {
         if (item.kind === "expression") {
@@ -909,7 +921,7 @@ function agents() {
     state.agents
       .map(
         (a) =>
-          `<div class="row" role="button" tabindex="0" data-cmd="agent:${a.id}">${a.parent ? box(a.runtime === "native" ? "agents" : "device", "cyan") : '<img width="40" src="art/avatar.svg">'}<div class="grow"><h3>${esc(a.name)} <small>${a.parent ? "← " + esc(agent(a.parent)?.name) : t("根智能体")}</small></h3><p class="sub cut">${esc(a.parent ? a.task : t("自主调度、环境交互与长期记忆"))}</p><small>${esc(a.runtime)} · ${a.wakes} ${t("次唤醒 ·")} ${a.turns} ${t("轮推理")}</small></div>${badge(a.status)}${ic("next", 14)}</div>`,
+          `<div class="row" role="button" tabindex="0" data-cmd="agent:${a.id}">${a.parent ? box(["native", "dsh"].includes(a.runtime) ? "agents" : "device", "cyan") : '<img width="40" src="art/avatar.svg">'}<div class="grow"><h3>${esc(a.name)} <small>${a.parent ? "← " + esc(agent(a.parent)?.name) : t("根智能体")}</small></h3><p class="sub cut">${esc(a.parent ? a.task : t("自主调度、环境交互与长期记忆"))}</p><small>${esc(runtimeLabel(a.runtime))} · ${a.wakes} ${t("次唤醒 ·")} ${a.turns} ${t("轮推理")}</small></div>${badge(a.status)}${ic("next", 14)}</div>`,
       )
       .join("") +
     '</div><div class="card">' +
@@ -945,6 +957,7 @@ function assetRow(a) {
   return `<div class="row" role="button" tabindex="0" data-cmd="version:${a.id}">${box(a.kind === "runtime" ? "code" : a.kind === "tool" ? "tools" : "board")}<div class="grow"><h3 class="cut">${esc(a.title)}</h3><small>${esc(a.name)} · v${a.id} · ${esc(agent(a.owner)?.name)}</small></div>${mono(a.active ? t("当前版本") : t("历史版本"))}${ic("next", 14)}</div>`;
 }
 function tools() {
+  const dsh = root.runtime === "dsh";
   return (
     title(
       t("工具"),
@@ -956,13 +969,14 @@ function tools() {
         "": t("全部"),
         tool: t("自建工具"),
         app: t("业务应用"),
-        runtime: t("运行程序"),
+        ...(dsh ? {} : { runtime: t("运行程序") }),
         history: t("历史版本"),
       },
       filter,
     ) +
     '<div class="list"><div class="card">' +
     ((filter === "history" ? state.assets : assets)
+      .filter((a) => !dsh || a.kind !== "runtime")
       .filter((a) => filter === "history" || !filter || a.kind === filter)
       .map(assetRow)
       .join("") ||
@@ -991,27 +1005,29 @@ function personOptions() {
   );
 }
 function brain() {
-  const a = agent(tabAgent) || root,
-    version = assets.find((v) => v.name === "runtime-" + a.id);
+  const internal = state.agents.filter((a) => a.runtime === root.runtime);
+  const a = internal.find((entry) => entry.id === tabAgent) || root;
+  const dsh = a.runtime === "dsh";
+  const version = !dsh && assets.find((v) => v.name === "runtime-" + a.id);
   return (
     title(
       t("主脑与记忆"),
-      t("检查上下文、运行程序和编辑历史。"),
-      btn(t("查看上下文"), "context:" + a.id, "primary", "brain"),
+      dsh
+        ? t("查看唤醒记录、模型调用和插件配置。")
+        : t("检查上下文、运行程序和编辑历史。"),
+      dsh
+        ? mono("DeepSeek Harness")
+        : btn(t("查看上下文"), "context:" + a.id, "primary", "brain"),
     ) +
     tabs(
-      Object.fromEntries(
-        state.agents
-          .filter((a) => a.runtime === "native")
-          .map((a) => [a.id, a.name]),
-      ),
+      Object.fromEntries(internal.map((a) => [a.id, a.name])),
       a.id,
       "brain",
     ) +
     `<div class="list"><div class="card">${head("brain", badge(a.status), a.name)}
- <div class="pad list"><div class="between"><div><small>${t("上下文编辑")}</small><h3>${a.edits} ${t("次")}</h3></div><div><small>${t("唤醒次数")}</small><h3>${a.wakes}</h3></div><div><small>${t("模型调用")}</small><h3>${a.turns}</h3></div></div>
- <pre>${esc(a.task)}</pre><p class="sub">${a.due ? t("下次唤醒 ") + fmt(a.due) + " · " + esc(a.reason === "定时检查目标" ? t(a.reason) : a.reason) : t("暂无闹钟，收到人类反馈时立即唤醒。")}</p><div class="actions">${controls(a)}${btn(t("发送反馈"), "feedback:" + a.id, "", "feedback")}</div></div>
- ${version ? assetRow(version) : ""}</div><div class="card">${head("log", "", t("演化记录"))}${eventList(state.events.filter((v) => v.agent === a.id && ["edit", "release", "restore", "spawn", "share"].includes(v.kind)))}</div></div>`
+ <div class="pad list"><div class="between">${dsh ? "" : `<div><small>${t("上下文编辑")}</small><h3>${a.edits} ${t("次")}</h3></div>`}<div><small>${t("唤醒次数")}</small><h3>${a.wakes}</h3></div><div><small>${t("模型调用")}</small><h3>${a.turns}</h3></div></div>
+ <pre>${esc(a.task)}</pre><p class="sub">${a.due ? t("下次唤醒 ") + fmt(a.due) + " · " + esc(alarmReason(a.reason)) : t("暂无闹钟，收到人类反馈时立即唤醒。")}</p><div class="actions">${controls(a)}${btn(t("发送反馈"), "feedback:" + a.id, "", "feedback")}</div></div>
+ ${dsh ? dshDetails() : version ? assetRow(version) : ""}</div><div class="card">${head("log", "", t("演化记录"))}${eventList(state.events.filter((v) => v.agent === a.id && ["edit", "release", "restore", "spawn", "share"].includes(v.kind)))}</div></div>`
   );
 }
 function history(rows, recipient = chatAgent, withGoals = false) {
@@ -1046,7 +1062,25 @@ function chat() {
   );
 }
 
+function templateSettings() {
+  return `<details class="fold"><summary>${t("初始模板 · Template")}</summary>
+ <p class="sub pad">${t("初始模板决定新智能体从哪里开始。创建后，它可以继续改写自己的运行方式。")}</p>
+ ${Object.entries(state.templates)
+   .map(
+     ([k, v]) =>
+       `<div class="row"><div class="grow"><h3>${esc(v.name)}</h3><p class="sub">${esc(t(v.description))}</p></div>${mono(root.template === k ? t("主脑使用中") : k)}</div>`,
+   )
+   .join("")}</details>`;
+}
 function settings() {
+  const dsh = root.runtime === "dsh";
+  const modelHelp = dsh
+    ? t(
+        "在服务器上设置 MIMICO_MODEL、OPENAI_BASE_URL 和 OPENAI_API_KEY，然后重启服务。",
+      )
+    : t(
+        "在服务器上设置 MIMICO_MODEL、OPENAI_BASE_URL、OPENAI_API_KEY，或用 MIMICO_GGUF 指定本地 Qwen3 文件。修改后重启服务即可生效。",
+      );
   const info = (items) =>
     items
       .map(([k, v]) => `<div class="row between">${esc(k)}${mono(v)}</div>`)
@@ -1063,12 +1097,21 @@ function settings() {
     ])}
  ${state.connections ? `<div class="row">${btn(connectionTitle(lang), "connections", "tiny", "key")}</div>` : ""}
  ${startLink()}<details class="fold"><summary>${t("模型接入说明")}</summary>
- <p class="pad sub">${t("在服务器上设置 MIMICO_MODEL、OPENAI_BASE_URL、OPENAI_API_KEY，或用 MIMICO_GGUF 指定本地 Qwen3 文件。修改后重启服务即可生效。")}</p></details>
+ <p class="pad sub">${modelHelp}</p></details>
  <div class="row">${btn(t("连接外部设备"), "devices", "tiny", "device")}</div></div>
  <details id="advanced-settings" class="card fold"><summary>${t("高级设置")}</summary>
  ${info([
-   [t("代码隔离"), state.sandbox ? t("Bubblewrap · 就绪") : t("不可用")],
-   ["DeepSeek Harness", state.harness ? t("可用") : t("未启用")],
+   [
+     t("代码隔离"),
+     dsh
+       ? "Docker · DSH"
+       : state.sandbox
+         ? t("Bubblewrap · 就绪")
+         : t("不可用"),
+   ],
+   ...(dsh
+     ? []
+     : [["DeepSeek Harness", state.harness ? t("可用") : t("未启用")]]),
    [t("设备接入"), state.relay.enabled ? t("已配置") : t("未配置")],
    [t("单次活动轮数上限"), state.max_turns],
    [t("智能体数量上限"), state.max_agents],
@@ -1077,14 +1120,7 @@ function settings() {
      state.agents.reduce((v, a) => v + a.cost, 0).toLocaleString(locale),
    ],
  ])}
- <details class="fold"><summary>${t("初始模板 · Template")}</summary>
- <p class="sub pad">${t("初始模板决定新智能体从哪里开始。创建后，它可以继续改写自己的运行方式。")}</p>
- ${Object.entries(state.templates)
-   .map(
-     ([k, v]) =>
-       `<div class="row"><div class="grow"><h3>${esc(v.name)}</h3><p class="sub">${esc(t(v.description))}</p></div>${mono(root.template === k ? t("主脑使用中") : k)}</div>`,
-   )
-   .join("")}</details></details>
+ ${dsh ? dshDetails() : templateSettings()}</details>
  <p class="sub">An Agent That Builds Itself. &nbsp; How far can an agent go if it can continuously rewrite itself?</p></div>`
   );
 }
@@ -1655,22 +1691,21 @@ async function execute(cmd) {
       field("name", t("名称"), "", t("例如 资料分析员")) +
         field("text", t("任务"), "", t("描述任务、权限边界和预期产出…"), true) +
         `<details class="fold"><summary>${t("高级选项")}</summary><div class="list">` +
-        select("runtime", t("在哪里执行"), {
-          native: t("本机"),
-          codex: t("Codex · 外部设备"),
-          claude: t("Claude Code · 外部设备"),
-          ...(state.harness
-            ? { "deepseek-harness": "DeepSeek Harness · Docker" }
-            : {}),
-        }) +
         select(
-          "template",
-          t("初始模板 · Template"),
-          Object.fromEntries(
-            Object.entries(state.templates).map(([k, v]) => [k, v.name]),
-          ),
-          "default",
+          "runtime",
+          t("在哪里执行"),
+          runtimeOptions(root, state.harness),
         ) +
+        (root.runtime === "dsh"
+          ? ""
+          : select(
+              "template",
+              t("初始模板 · Template"),
+              Object.fromEntries(
+                Object.entries(state.templates).map(([k, v]) => [k, v.name]),
+              ),
+              "default",
+            )) +
         `<small id="device-info" hidden>${t("外部任务将在设备上线后领取，离线时不会自动改派。")}</small></div></details>`,
       t("创建并启动"),
       (d) => act("spawn", d, t("智能体已创建")),
@@ -1678,8 +1713,9 @@ async function execute(cmd) {
     const runtime = $('select[name="runtime"]'),
       template = $('select[name="template"]');
     runtime.onchange = () => {
-      template.disabled = template.parentElement.hidden =
-        runtime.value !== "native";
+      if (template)
+        template.disabled = template.parentElement.hidden =
+          runtime.value !== "native";
       $("#device-info").hidden = !["codex", "claude"].includes(runtime.value);
     };
     return;
@@ -1687,7 +1723,7 @@ async function execute(cmd) {
   if (k === "agent") {
     return modal(
       a.name,
-      `<div data-follow="agent:${a.id}" class="pad list"><div class="between">${badge(a.status)}${a.runtime === "native" ? "" : mono(a.runtime)}</div>
+      `<div data-follow="agent:${a.id}" class="pad list"><div class="between">${badge(a.status)}${a.runtime === "native" ? "" : mono(runtimeLabel(a.runtime))}</div>
   <small>${t("任务")}</small><div class="pre">${esc(a.task)}</div><small>${t("最近结果")}</small><pre>${esc(a.result || (["queued", "running"].includes(a.status) ? t("正在运行，结果会自动显示在这里…") : t("暂无")))}</pre>
   <div class="actions">${state.grants
     .filter((g) => g.agent === a.id)
@@ -1698,7 +1734,7 @@ async function execute(cmd) {
     )
     .join(
       "",
-    )}${a.runtime === "native" ? btn(t("上下文"), "context:" + id) : ""}${!a.job && a.status !== "stopped" ? btn(t("发消息"), "feedback:" + id) : ""}${controls(a)}</div></div>`,
+    )}${root.runtime !== "dsh" && a.runtime === "native" ? btn(t("上下文"), "context:" + id) : ""}${!a.job && a.status !== "stopped" ? btn(t("发消息"), "feedback:" + id) : ""}${controls(a)}</div></div>`,
     );
   }
   if (k === "stop")

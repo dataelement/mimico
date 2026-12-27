@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import httpx
 
-from . import harness, protocol, sandbox
+from . import dsh, harness, protocol, sandbox
 from .assets import Assets, valid
 from .clm import CLM
 from .content import read_local
@@ -54,7 +54,7 @@ def concise(e):
 
 
 class Engine:
-    def __init__(self, home, model=None, template=None, *, seed=None):
+    def __init__(self, home, model=None, template=None, *, seed=None, profile=None):
         template = _template_name(template, seed)
         self.s = Store(home)
         self.lock = (self.s.home / "lock").open("a")
@@ -72,7 +72,22 @@ class Engine:
         self.max_agents = int(os.getenv("MIMICO_MAX_AGENTS", "16"))
         self.ready = sandbox.available()
         self.dsh = harness.available()
-        if not self.s.all("SELECT id FROM agents WHERE id='root'"):
+        existing = self.s.all("SELECT runtime FROM agents WHERE id='root'")
+        if profile == "auto":
+            profile = None if existing or isinstance(model, LocalModel) else "mimico"
+        saved = bool(existing and existing[0]["runtime"] == "dsh")
+        if profile not in (None, "native", "mimico") or (
+            existing and profile and (profile == "mimico") != saved
+        ):
+            self.lock.close()
+            raise ValueError("Select a separate MIMICO_HOME to change the runtime")
+        self.dsh_root = saved or profile == "mimico"
+        if self.dsh_root and isinstance(model, LocalModel):
+            self.lock.close()
+            raise ValueError(
+                "The Mimico DSH profile requires a Chat Completions provider"
+            )
+        if not existing:
             self.spawn(
                 "Mimico",
                 "Follow human goals and feedback. Report outcomes truthfully.",
@@ -81,7 +96,19 @@ class Engine:
             )
         # Never replay an interrupted external action without reconciliation.
         with self.s.db(True) as db:
-            for a in db.execute("SELECT * FROM agents WHERE active=1"):
+            for a in db.execute("SELECT * FROM agents WHERE active=1").fetchall():
+                if (
+                    a["runtime"] == "dsh"
+                    and a["status"] == "running"
+                    and json.loads(a["checkpoint"] or "{}").get("pending_model")
+                ):
+                    # DSH flushed its history and no tool decision was delivered.
+                    db.execute(
+                        "UPDATE agents SET active=0,status='queued' WHERE id=?",
+                        (a["id"],),
+                    )
+                    self.s.log(a["id"], "resume", "DSH · pending model request", db=db)
+                    continue
                 self.s.log(
                     a["id"],
                     "interrupted",
@@ -133,13 +160,22 @@ class Engine:
         sample=None,
         seed=None,
     ):
-        template = _template_name(template, seed)
-        profiles = templates()
-        if (
-            runtime not in ("native", "codex", "claude", "deepseek-harness")
-            or template not in profiles
-        ):
-            raise ValueError("不支持的运行环境或模板")
+        if self.dsh_root and not sample:
+            # "native" is the original console spelling of an in-process
+            # choice. New DSH instances do not read or run Native templates.
+            if runtime == "native":
+                runtime = "dsh"
+            if runtime not in ("dsh", "codex", "claude"):
+                raise ValueError("Unsupported DSH profile runtime")
+            template = None
+        else:
+            template = _template_name(template, seed)
+            profiles = templates()
+            if (
+                runtime not in ("native", "codex", "claude", "deepseek-harness")
+                or template not in profiles
+            ):
+                raise ValueError("不支持的运行环境或模板")
         if not task.strip() or not name.strip() or len(task) > 6000 or len(name) > 80:
             raise ValueError("请填写名称和任务")
         if runtime == "deepseek-harness" and not self.dsh:
@@ -151,6 +187,7 @@ class Engine:
             if (
                 parent
                 and not sample
+                and not self.dsh_root
                 and not profiles[self.s.agent(parent)["template"]]["agents"]
             ):
                 raise ValueError("此模板未启用多智能体")
@@ -390,8 +427,22 @@ class Engine:
                 and db.execute("SELECT 1 FROM inbox WHERE agent=?", (aid,)).fetchone()
             ):
                 status = "queued"
-            elif status == "idle" and a["due"]:
-                status = "sleeping"
+            elif status == "idle":
+                if aid == "root" and not a["due"]:
+                    period = int(os.getenv("MIMICO_IDLE_SECONDS", "0"))
+                    if (
+                        period >= 60
+                        and db.execute(
+                            "SELECT 1 FROM goals WHERE status='active'"
+                        ).fetchone()
+                    ):
+                        db.execute(
+                            "UPDATE agents SET due=?,reason='定时检查目标' WHERE id=?",
+                            (time.time() + period, aid),
+                        )
+                        status = "sleeping"
+                if a["due"]:
+                    status = "sleeping"
             db.execute(
                 "UPDATE agents SET active=0,job=NULL,status=?,ts=?,result=? WHERE id=?",
                 (status, time.time(), result[:64000], aid),
@@ -438,7 +489,7 @@ class Engine:
                 )
             ]
             alarm = a["due"] is not None and a["due"] <= time.time()
-            if not events and a["runtime"] != "native":
+            if not events and a["runtime"] not in ("native", "dsh"):
                 events = [{"text": a["task"]}]
             if alarm and a["reason"]:
                 events.append({"text": a["reason"], "sender": "clock"})
@@ -475,7 +526,9 @@ class Engine:
                         )
                         self.s.log(aid, "relay", "等待设备领取任务", {"job": jid}, db)
                 return
-            if a["runtime"] == "deepseek-harness":
+            if a["runtime"] == "dsh":
+                result = dsh.run(self, a, events)
+            elif a["runtime"] == "deepseek-harness":
                 result = harness.run_harness(text, self.s.home / "workers" / aid, aid)
                 self.s.execute(
                     "DELETE FROM inbox WHERE agent=? AND id<=?",
@@ -576,12 +629,6 @@ class Engine:
             state = decision.get("state", state)
             action = decision["action"]
             if action == "rest":
-                period = int(os.getenv("MIMICO_IDLE_SECONDS", "0"))
-                if period >= 60 and goals and aid == "root":
-                    self.s.execute(
-                        "UPDATE agents SET due=?,reason='定时检查目标' WHERE id=? AND due IS NULL",
-                        (time.time() + period, aid),
-                    )
                 final = dict(role="assistant", content=str(decision.get("text", "")))
                 clm.finish(final)
                 self.checkpoint(aid, clm)

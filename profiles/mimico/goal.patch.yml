@@ -1,0 +1,8 @@
+# Optional for a single objective. Multi-goal consoles supply their own goal tool.
+- insert:
+    - id: goal
+      name: '@deepseek-ai/dsh-goal'
+    - id: tool-goal
+      name: '@deepseek-ai/dsh-tool-goal'
+    - id: goal-round-driver
+      name: '@deepseek-ai/dsh-goal-round-driver'

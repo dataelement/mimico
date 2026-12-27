@@ -1,4 +1,6 @@
-# DeepSeek Harness 子 Agent
+# 旧版 Native 的 DeepSeek Harness 子 Agent
+
+本页仅适用于旧版主脑额外创建的执行器。新实例的主脑和内部智能体请参阅 [DSH 配置与插件](dsh.md)。
 
 当主脑需要一个隔离的编程执行器时，可在 `spawn` 里选择 `runtime="deepseek-harness"`。执行器使用 [DeepSeek Harness Python SDK](https://github.com/deepseek-ai/deepseek-harness/tree/master/python/sdk) 的 `sdk-minimal`，镜像固定版本 0.3.0rc2。每次活动创建独立容器和全新的 SDK 会话，只保留该 Agent 专属的工作目录。相同的会话标识可用于关联日志，不能恢复旧 PTY 或等待中的命令。
 
@@ -13,7 +15,11 @@ MIMICO_TEST_DSH=1 python3 -m unittest discover -s tests -p test_harness.py -v
 
 若构建网络需要企业 CA，可在构建命令中添加 `--secret id=proxy_ca,src=/etc/ssl/certs/ca-certificates.crt`，指定包含代理 CA 的可信证书集合。该文件仅在安装依赖时临时挂载。若 Docker 看不到宿主的临时目录，把测试进程的 `TMPDIR` 指向 Docker 可挂载的专用临时目录。
 
-离线验收替换模型回复，运行真实 SDK 与 Bash，验证写入临时文件、接收回执和返回最终消息。默认的测试发现流程只跑不需要 Docker 的四个单元测试。启用实际模型调用会产生费用。通过服务进程的密钥管理方式提供 `DEEPSEEK_API_KEY`，然后设置以下环境变量并重启服务。
+离线验收使用模拟的模型服务和真实的 SDK、Bash。工具先向临时文件追加一次内容。下一次模型请求收到模拟的 HTTP 503，测试检查 SDK 是否带着相同的工具回执重试、最终回复是否正确，以及文件是否只写了一次。不设置 `MIMICO_TEST_DSH` 时跳过容器测试。启用实际模型调用会产生费用。通过服务进程的密钥管理方式提供 `DEEPSEEK_API_KEY`，然后设置以下环境变量并重启服务。
+
+**从旧镜像升级**　SDK 版本仍为 0.3.0rc2，但容器内的 HTTP 桥已更新。升级宿主代码时，请在部署机上使用上面的构建命令重新构建镜像，运行离线验收并重启服务。若宿主发现旧镜像不支持传递 HTTP 错误，遇到上游错误时会终止本次活动并提示重建。升级前已写入工作目录的内容会保留，重新派发任务前请检查这些内容。
+
+在共享开发机上，可为上述测试命令再设置 `MIMICO_TEST_DSH_LOCAL_RUNNER=1`，临时以只读方式挂载当前仓库的 `harness/runner.py`。这个选项只用于离线测试，不会更新镜像。部署验收时请去掉该选项，验证镜像内置的入口。
 
 | 配置 | 行为 |
 | --- | --- |
@@ -28,7 +34,9 @@ MIMICO_TEST_DSH=1 python3 -m unittest discover -s tests -p test_harness.py -v
 
 容器中 SDK 仅收到占位密钥，通过本机回环接口和标准输入输出传递模型请求。宿主仅向 `https://api.deepseek.com/anthropic/v1/messages` 转发允许字段，固定服务端模型、请求路径和密钥。没有通用 HTTP 代理、模型列表发现或 Files 上传接口。模型可通过消息和工具输出读取工作目录中的内容，调用实际模型前确认数据可发送给 DeepSeek。不要把 Docker socket 传给内部执行器。
 
-一次活动限制 8 次模型请求，每次最多 4096 输出 token，请求与响应的宿主通信有字节数上限。容器看门狗为 300 秒，HTTP 请求另设 90 秒 I/O 超时。失败后检查工作目录，执行已写入的内容不会自动回滚。
+模型服务返回 HTTP 4xx 或 5xx 时，宿主只向容器传递状态码和通过校验的 `Retry-After` 等待秒数（0–60 的十进制整数）。日期、超出范围的值、其他响应头和错误正文都会丢弃。容器在本地生成简短错误，保留原 HTTP 状态码，由 SDK 决定是否重试模型请求。宿主不会重跑任务或重放工具调用。
+
+一次活动限制 8 次模型请求，包括 SDK 的重试。每次最多 4096 输出 token，请求与响应的宿主通信有字节数上限。容器看门狗为 300 秒，HTTP 请求另设 90 秒 I/O 超时。失败后检查工作目录，执行已写入的内容不会自动回滚。
 
 ## 上下文边界
 

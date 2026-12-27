@@ -5,6 +5,30 @@ import { languages, lang, t } from "../web/i18n.js";
 import { extra } from "../web/extra-locales.js";
 import { strings } from "../web/locales.js";
 import { stepText } from "../web/story.js";
+import { dshDetails, runtimeLabel, runtimeOptions } from "../web/runtime-ui.js";
+
+test("DSH presents a distinct profile without changing the internal spawn value", () => {
+  const dsh = runtimeOptions({ runtime: "dsh" }, true);
+  assert.deepEqual(Object.keys(dsh), ["native", "codex", "claude"]);
+  assert.equal(dsh.native, "DSH · Docker");
+  const native = runtimeOptions({ runtime: "native" }, true);
+  assert.equal(native.native, t("本机"));
+  assert.ok(native["deepseek-harness"]);
+  assert.equal(runtimeLabel("dsh"), "DSH");
+  assert.equal(runtimeLabel("codex"), "codex");
+  const profile = dshDetails();
+  for (const term of [
+    "DSH profile & plugins",
+    "sdk-minimal + mimico",
+    "console",
+    "live-context",
+    "revisions",
+    "/work/mimico-plugin.mjs",
+    "apply(ctx)",
+  ])
+    assert.ok(profile.includes(term));
+  assert.doesNotMatch(profile, /template|GGUF|[\u4e00-\u9fff]/i);
+});
 
 test("the console starts in English and keeps free-form messages verbatim", () => {
   assert.equal(lang, "en");
@@ -30,7 +54,7 @@ test("all static interface labels have translations and preserve placeholders", 
       assert.deepEqual(slots(value), slots(key), key);
     }
   }
-  for (const page of ["app", "world", "story"]) {
+  for (const page of ["app", "world", "story", "runtime-ui"]) {
     const source = readFileSync(
       new URL(`../web/${page}.js`, import.meta.url),
       "utf8",

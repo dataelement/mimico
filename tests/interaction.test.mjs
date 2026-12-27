@@ -154,3 +154,17 @@ test("replay shows public expressions and contacts once, without hiding failures
   assert.equal(stepName(run.steps[3]), "Share a thought");
   assert.equal(events.length, 9);
 });
+
+test("a delayed model retry is visible in activity and replay", () => {
+  const events = [
+    { id: 2, agent: "root", kind: "retry", text: "DSH · HTTP 503" },
+    { id: 1, agent: "root", kind: "wake", text: "Report progress" },
+  ];
+  const [run] = stories({ events, agents: [{ id: "root" }] });
+  assert.equal(run.latest.kind, "retry");
+  assert.equal(stepName(run.latest), "Automatic retry scheduled");
+  assert.match(stepText(run.latest, { due: 123 }), /1970/);
+  const reason = "DSH · resume the interrupted model step";
+  assert.equal(wakeText(reason), "Resume model request");
+  assert.equal(stepText({ kind: "answer", text: reason }), reason);
+});

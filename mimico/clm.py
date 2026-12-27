@@ -2,14 +2,13 @@
 
 import hashlib
 import json
-import os
-import tempfile
 from copy import deepcopy
 from pathlib import Path
 
 from .budget import Budget, ContextLimit
 from .content import ToolResult, compile_media, read_local, references
 from .live_context import parse, render
+from .receipts import atomic, tool_json
 
 BASE = """You are a persistent agent. Use one native tool per response. A text-only
 response ends this activity. set_wakeup schedules an alarm without stopping work.
@@ -25,21 +24,6 @@ user observation. Changes affect the next request, not actions already executed.
 
 def byte_bound(text):
     return len(text.encode("utf-8"))
-
-
-def atomic(path, text):
-    # Never follow a link created by a command in the writable work directory.
-    tmp = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=path.parent, mode="w", encoding="utf8", delete=False
-        ) as f:
-            tmp = Path(f.name)
-            f.write(text)
-        os.replace(tmp, path)
-    finally:
-        if tmp is not None:
-            tmp.unlink(missing_ok=True)
 
 
 class CLM:
@@ -300,35 +284,7 @@ class CLM:
         self.messages.extend(exchange)
 
     def tool_json(self, raw):
-        """Keep large results usable after editing or rolling back the transcript."""
-        data = raw.encode("utf-8")
-        if len(data) <= 8000:
-            return raw
-        info = {"bytes": len(data), "preview": raw[:360]}
-        # The operation has already happened. A storage error must not turn it
-        # into a failed tool action that a caller might inadvertently repeat.
-        try:
-            root = self.path / "files"
-            root.mkdir(mode=0o700, exist_ok=True)
-            if root.is_symlink() or len(data) > 16 * 1024 * 1024:
-                raise OSError
-            name = "receipt-" + hashlib.sha256(data).hexdigest() + ".json"
-            total = len(data)
-            count = 1
-            for other in root.glob("receipt-*.json"):
-                if other.name != name:
-                    count += 1
-                    total += other.lstat().st_size
-                    if count > 1024 or total > 64 * 1024 * 1024:
-                        raise OSError
-            atomic(root / name, raw)
-            info["result_file"] = "/work/" + name
-            info["notice"] = "Full JSON in the bash workspace. Read selectively."
-        except OSError:
-            info["notice"] = (
-                "Tool completed. Full result could not be saved. Preview only."
-            )
-        return json.dumps(info, ensure_ascii=False)
+        return tool_json(self.path, raw)
 
     def finish(self, msg):
         self.messages.append(msg)

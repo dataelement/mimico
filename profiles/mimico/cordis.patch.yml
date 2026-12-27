@@ -1,0 +1,26 @@
+# Profile overlay for sdk-minimal. Credentials remain outside the SDK process.
+# Keep generated profiles ephemeral. Persist only the session backend.
+- id: sessions
+  config:
+    root: /state/sessions
+    compression: none
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are Mimico. Pursue the user's goals. You may build your own tools.
+      Reply in the user's language. Verify before reporting success.
+- insert:
+    - id: mimico-provider
+      name: '@deepseek-ai/dsh-llm-pi-ai'
+      config:
+        providers:
+          mimico:
+            apiKeyEnv: MIMICO_PLACEHOLDER
+            api: openai-completions
+            baseURL: !!js process.env.MIMICO_GATEWAY
+            models:
+              - id: chat-mimico
+                name: Mimico
+                contextWindow: 65536
+    - id: mimico-console
+      name: /opt/mimico/plugins/console/index.cjs

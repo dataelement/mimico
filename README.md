@@ -9,9 +9,11 @@
 
 ![Mimico flying across a gap between islands](web/art/hero.svg)
 
-Mimico 是一个探索递归自我改进（RSI）的智能体。它可以读写自己的运行程序、制造工具、安排下一次唤醒、创建其他智能体，并用自己开发的应用向人类展示成果。一次改动究竟有没有帮助，需要回到业务环境里看反馈。
+Mimico 是一个探索递归自我改进（RSI）的智能体。它可以改写自己的插件、制造工具、安排下一次唤醒、创建其他智能体，并用自己开发的应用向人类展示成果。一次改动究竟有没有帮助，需要回到业务环境里看反馈。
 
 ## 快速体验
+
+新实例默认通过 [DeepSeek Harness（DSH）](docs/dsh.md) 的 `sdk-minimal` 运行主脑和内部智能体。请使用安装了本机 Docker 的专用账号。已有数据目录会保留原内核。
 
 在支持非特权用户命名空间的 Linux 主机上，以普通用户运行。已验证 Python 3.12、Bubblewrap 0.12、libseccomp.so.2、util-linux 和系统 Python 3。部分发行版的 Bubblewrap 版本过低，先做[隔离检查](docs/sandbox.md)。隔离不可用时，服务会拒绝启动原生智能体。
 
@@ -20,8 +22,11 @@ python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
 python -c 'from mimico.sandbox import available; assert available()'
+docker build -t mimico-harness:0.3.0rc2 harness
 python -m mimico --examples
 ```
+
+构建的镜像固定使用 SDK 0.3.0rc2。服务进程需要能访问本机 `/var/run/docker.sock`。仅体验离线示例时可跳过镜像构建，改用 `MIMICO_HOME=.var/examples python -m mimico --profile native --examples`。
 
 打开 [本机控制台](http://127.0.0.1:3000/)。第一次体验无需模型。默认界面为英文，右上角的地球按钮可以选择 English、简体中文、日本語、Español 或 Français。选择保存在当前浏览器。下面的操作说明使用中文界面。
 
@@ -76,10 +81,11 @@ python -m mimico --gguf /path/to/qwen.gguf --label 'Qwen3 · 1.7B' --examples
 
 ## 一个实例，一颗主脑
 
-- **目标与反馈**。多个领域共用一个主脑。人类可以从看板、时间线或对话直接发送反馈。休眠时立即入队唤醒，工作时在下一次决策前读取。手动暂停期间保留消息。已发生的外部操作无法撤回。
-- **可改写的运行程序**。主脑从 [brain.py](templates/brain.py) 起步，可替换自己处理唤醒、调用模型、选择工具和结束活动的代码。每次发布先在临时目录试运行，再切换版本。试运行只验证基本协议，效果需要另外评估。改写范围是智能体的软件，包括工具、看板和决策循环。模型权重、宿主调度器、凭据及隔离机制由宿主管理。
-- **上下文**。默认使用 Live Context，智能体可经由 `/work/LIVE_CTX_MAIN.txt` 编辑工作历史。固定前缀、预算恢复记录和数据库中的人类目标分别保存。新建模板、工具调用、外部接口和看板协议见[开发指南](docs/extend.md)。
-- **执行器**。原生子智能体有独立的上下文、代码版本与工作区。[DeepSeek Harness](docs/harness.md) 是可选的 Docker 子执行器，使用 sdk-minimal。[Codex 与 Claude Code](docs/connectors.md) 通过外部设备接入。失去心跳时保留待核对状态，避免在另一台机器重复执行。
+- **目标与反馈**。多个领域共用一个主脑。人类可以从看板、时间线或对话直接发送反馈。休眠时立即入队唤醒，工作时在推理请求前后检查人类反馈，尚未交付的旧决定会让位给新消息。手动暂停期间保留消息。已发生的外部操作无法撤回。
+- **可改写的插件**。智能体可以在自己的工作区编写 Cordis 插件。下次唤醒时加载，启动失败可回退。配置和插件入口收在高级设置中。见[运行与恢复](docs/dsh.md)。
+- **上下文**。智能体通过 [Live Context](plugins/live-context/README.md) 编辑 DSH 下一次推理看到的历史。原始事件、数据库中的人类目标以及操作回执分别保留。
+- **其他智能体**。内部智能体有独立的 DSH 会话与工作区。[Codex 与 Claude Code](docs/connectors.md) 通过外部设备接入。失去心跳时保留待核对状态，避免在另一台机器重复执行。
+- **旧版兼容**。已有 Native 实例和本地 GGUF 保留 [Python 运行程序和模板](docs/extend.md)。隔离的猜名试玩、预置的示例程序也沿用旧执行方式。旧版可选的 [DSH 子执行器](docs/harness.md) 单独配置。
 - **业务能力**。直接给主脑目标和所需工具即可。工具可以执行动作、查询结果或同时做两件事。本地工具、应用及外部接口共用 `invoke`。主脑决定何时创建或分享工具。真实 API 的地址和密钥由操作者提供，部署前请为业务服务设置独立的授权范围、幂等键和限额。
 
 ## 部署约定
@@ -89,14 +95,14 @@ python -m mimico --gguf /path/to/qwen.gguf --label 'Qwen3 · 1.7B' --examples
 | 变量 | 默认 | 用途 |
 | --- | --- | --- |
 | `MIMICO_HOME` | `.var/` | SQLite、工作区、应用数据和可选的 environment.json。一个目录只运行一个进程 |
-| `MIMICO_TEMPLATE` | `default` | 初始化主脑时选择 default、team、clm、minimal 或自定义模板 |
+| `MIMICO_TEMPLATE` | `default` | 仅 Native 初始化时使用 |
 | `MIMICO_MAX_AGENTS` | 16 | 包含主脑在内的未停止智能体上限 |
-| `MIMICO_TURNS` | 12 | 每次活动的循环预算，允许两倍数量的模型或工具决策 |
+| `MIMICO_TURNS` | 12 | DSH 每次活动成功推理次数上限，旧版为循环预算 |
 | `MIMICO_IDLE_SECONDS` | 0 | 设为至少 60 时，有活跃目标且未设闹钟的主脑会定期检查进度 |
 | `MIMICO_GGUF` | 空 | 本地 Qwen3 权重路径，优先于远端模型 |
 
-应用源码、消息和日志可能含业务信息。备份前先停服务并复制整个数据目录。恢复旧代码版本会保留现有业务数据。异常重启后，未能确认完成的本地活动会暂停，核对副作用后再恢复。
+应用源码、消息和日志可能含业务信息。备份前先停服务并复制整个数据目录。恢复旧代码版本会保留现有业务数据。异常重启后，明确在等待模型回应的 DSH 活动可自动恢复。外部操作结果不确定时请先核对再恢复。
 
-[验收方法与边界](docs/verification.md) · [隔离机制](docs/sandbox.md) · [接入外部设备](docs/connectors.md) · [DeepSeek Harness](docs/harness.md)
+[验收方法与边界](docs/verification.md) · [隔离机制](docs/sandbox.md) · [接入外部设备](docs/connectors.md) · [DeepSeek Harness](docs/dsh.md)
 
 Live Context、上下文预算、媒体处理和模型传输代码基于组织内部项目 [dataelement/CSI-brain](https://github.com/dataelement/CSI-brain/tree/b7ddd4e0b64e4208c7bc4208f6bbf16b3fa7a794) 改编。

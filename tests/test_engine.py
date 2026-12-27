@@ -202,7 +202,7 @@ else:
                 raise OSError("private")
             return replace(src, dst)
 
-        with patch("mimico.clm.os.replace", side_effect=fail_receipt):
+        with patch("mimico.receipts.os.replace", side_effect=fail_receipt):
             self.cycle(tool("invoke", name="sensor", payload={}), "Received")
         self.assertEqual(calls, [{}])
         notice = self.receipts("call_invoke")[0]

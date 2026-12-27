@@ -123,6 +123,14 @@ def _forward(data: dict, model: str) -> dict:
         headers=headers,
         timeout=90,
     ) as response:
+        if response.is_error:
+            # The SDK owns retry decisions. Never copy an upstream error body,
+            # reason phrase, or arbitrary headers into the untrusted worker.
+            error = {"status": response.status_code}
+            delay = response.headers.get("retry-after", "").strip(" \t")
+            if re.fullmatch(r"[0-9]{1,2}", delay) and int(delay) <= 60:
+                error["retry_after"] = int(delay)
+            return error
         response.raise_for_status()
         content = bytearray()
         for chunk in response.iter_bytes():
@@ -147,6 +155,12 @@ def _exchange(proc, packet: dict) -> str:
         if i == _MAX_CALLS:
             break
         packet = _forward(msg.get("request"), model)
+        if "status" in packet and msg.get("http_errors") is not True:
+            # Older runners always emit HTTP 200. Abort before writing to them.
+            raise RuntimeError(
+                f"DeepSeek HTTP {packet['status']}. Rebuild the Harness image "
+                "for SDK error handling (docs/harness.md)."
+            )
     raise RuntimeError("DeepSeek worker reached its model call limit")
 
 

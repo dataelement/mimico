@@ -1,4 +1,5 @@
 import { t, lang } from "./i18n.js";
+import { runtimeLabel } from "./runtime-ui.js";
 
 // Derive the island from the current inventory. Never count inactive versions
 // or replay previous events to invent buildings that no longer exist.
@@ -136,7 +137,14 @@ export function islandDirectory(state, section, { esc, badge, btn, ic }) {
           ? t("1 个伙伴在岛上")
           : t("{0} 个伙伴在岛上", agents.length),
       agents
-        .map((a) => entry("agent:" + a.id, a.name, a.runtime, badge(a.status)))
+        .map((a) =>
+          entry(
+            "agent:" + a.id,
+            a.name,
+            runtimeLabel(a.runtime),
+            badge(a.status),
+          ),
+        )
         .join(""),
       btn(t("创建"), "spawn", "tiny", "plus"),
     ) +

@@ -17,7 +17,15 @@ const timerWake = /^(?:clock: )*Wake requested$/;
 const wakeSource = /^(?:human|root|clock): /;
 const goalPrefix = /^目标 #(\d+) · /;
 
+export function alarmReason(value) {
+  if (value === "DSH · resume the interrupted model step")
+    return t("恢复模型请求");
+  return value === "定时检查目标" ? t(value) : value;
+}
+
 export function wakeText(value) {
+  const reason = alarmReason(value);
+  if (reason !== value) return reason;
   if (timerWake.test(value)) return t("检查当前是否有待办");
   return value
     .replace(wakeSource, "")
@@ -32,6 +40,7 @@ const visible = new Set([
   "tool",
   "answer",
   "warning",
+  "retry",
   "error",
   "release",
   "restore",
@@ -73,7 +82,7 @@ export function stories(state) {
           ? t("检查待办")
           : entry?.parent
             ? entry.name
-            : subject.replace(goalPrefix, ""),
+            : alarmReason(subject.replace(goalPrefix, "")),
         goalId:
           e.agent === "root"
             ? Number(
@@ -132,6 +141,7 @@ const eventNames = {
   tool: "收到结果",
   answer: "给出回复",
   warning: "遇到问题",
+  retry: "已安排自动重试",
   error: "运行中断",
   interrupted: "运行中断",
   release: "发布版本",
@@ -151,6 +161,8 @@ export function stepText(e, detail) {
     return e.text.replace(/ · 运行程序(?= · v\d+$)/, " · " + t("运行程序"));
   if (e.kind === "error" || e.kind === "interrupted") return systemText(e.text);
   const tool = toolNames[e.text] ? t(toolNames[e.text]) : e.text;
+  if (e.kind === "retry" && detail?.due)
+    return t("下次检查 {0}", new Date(detail.due * 1000).toLocaleString(lang));
   if (e.kind === "call")
     return (
       detail?.command || detail?.reason || detail?.title || detail?.name || tool

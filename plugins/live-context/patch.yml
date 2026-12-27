@@ -1,0 +1,3 @@
+- insert:
+    - id: live-context
+      name: /opt/mimico/plugins/live-context/index.cjs

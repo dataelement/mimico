@@ -14,6 +14,11 @@ def main():
     p = argparse.ArgumentParser(prog="python -m mimico")
     p.add_argument("--bind", default=os.getenv("MIMICO_BIND", "127.0.0.1"))
     p.add_argument("--port", type=int, default=int(os.getenv("MIMICO_PORT", "3000")))
+    p.add_argument(
+        "--profile",
+        choices=["mimico", "native"],
+        help="New homes default to DSH (mimico), except local GGUF. Existing homes retain their runtime.",
+    )
     p.add_argument("--gguf", type=Path, help="Local Qwen3 GGUF file")
     p.add_argument("--label", help="Name to display for the local model")
     p.add_argument(
@@ -36,7 +41,8 @@ def main():
     if args.label:
         os.environ["MIMICO_LOCAL_NAME"] = args.label
     app = create(
-        extensions=[importlib.import_module(name).register for name in args.extension]
+        profile=args.profile or "auto",
+        extensions=[importlib.import_module(name).register for name in args.extension],
     )
     engine = app.state.engine
     if args.examples:

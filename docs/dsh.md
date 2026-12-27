@@ -1,0 +1,53 @@
+# 用 DeepSeek Harness 运行 Mimico
+
+一个实例可以接收多个目标。主脑和每个内部智能体各自拥有一个 DSH 会话和工作区。DSH 的 `sdk-minimal` 负责模型与工具之间的循环、上下文和会话。Mimico 控制台负责保存目标、接收反馈、安排唤醒、转发模型请求及校验外部操作。
+
+## 启动新实例
+
+准备 [README](../README.md) 中的 Python 环境和隔离工具。安装本机 Docker，使用能访问 `/var/run/docker.sock` 的专用 Linux 账号。Docker 套接字权限很高，请将服务部署在可信环境中。仅在 rootless Docker 且需要将容器内 UID 0 映射到运行用户时，设置 `MIMICO_DSH_ROOTLESS_UID0=1`。
+
+从仓库根目录运行以下命令，替换服务地址和模型 ID。使用支持工具调用的 OpenAI 兼容 Chat Completions 服务。
+
+```sh
+docker build -t mimico-harness:0.3.0rc2 harness
+export MIMICO_HOME="$PWD/.var/dsh-demo"
+export OPENAI_BASE_URL=https://your-provider.example/v1
+export MIMICO_MODEL=your-model-id
+python -m mimico --profile mimico --port 3001 --extension integrations.connections
+```
+
+打开 [本机控制台](http://127.0.0.1:3001/)。通过「设置 → 连接服务」填入模型密钥，或在启动前通过密钥管理器注入 `OPENAI_API_KEY`。界面输入的密钥只在本次服务进程中有效。实际推理和业务 API 可能产生费用。主脑无需设置 `MIMICO_HARNESS` 或 `DEEPSEEK_API_KEY`。
+
+在新目录运行 `python -m mimico` 默认使用上述 DSH 配置。指定 `--gguf` 或 `--profile native` 可在新目录使用旧内核。重启时不带 `--profile` 可自动沿用原目录的内核。显式指定冲突的内核会被拒绝。要并行试用，请选择不同的 `MIMICO_HOME` 和端口。旧会话没有自动转换。Python 嵌入调用可显式传入 `create(profile="mimico")` 或 `profile="auto"`，省略该参数时保留旧版默认值。
+
+## 配置与插件
+
+[启动入口](../profiles/mimico/session.py) 使用官方 Python SDK `deepseek-harness-sdk==0.3.0rc2`。每次唤醒启动一个无外网的容器，按智能体 ID 新建或恢复会话。容器中只有当前智能体的 `/work` 和 `/state` 持久化可写。SDK 配置目录每次重建，会话日志保存在 `/state/sessions`。模型密钥、控制台数据库和 Docker 套接字不挂载到容器。
+
+| 组件 | 用法 |
+| --- | --- |
+| [控制台插件](../plugins/console/index.cjs) | 把允许调用的操作注册为 DSH 工具，例如发布看板、建立内部智能体、委派给外部设备、留言和安排唤醒。宿主逐次校验调用。 |
+| [Live Context](../plugins/live-context/README.md) | 智能体用 `live_context({})` 获取可见事件 ID，再用 `start`、`end` 和 `text` 替换一段上下文。保留原始事件，保护系统消息和工具调用配对。与 DSH 自动压缩共存。 |
+| [工作区插件与回退](../plugins/revisions/README.md) | 智能体可以用 Bash 写入 `/work/mimico-plugin.mjs`，导出 `apply(ctx)`。下次唤醒时加载。初始化失败会尝试上一份能启动的版本，再尝试基础配置。失败源码保留，内容不变时跳过。 |
+
+回退只覆盖初始化。它不会撤销已经发生的交易、文件写入等操作，也不保证通过初始化的代码在业务上正确。工作区插件与 SDK 在同一容器内，能更改本智能体的状态。宿主使用 Bubblewrap 隔离另行发布的 Python 工具、看板和示例程序。外部设备的状态确认见[设备接入](connectors.md)。
+
+[默认补丁](../profiles/mimico/cordis.patch.yml) 接入控制台已有的多目标队列。另提供独立的 [DSH 单目标补丁](../profiles/mimico/goal.patch.yml)，供直接使用 SDK 的开发者在单目标场景中启用官方 goal、tool-goal 和 goal-round-driver 插件。默认控制台未启用这套单目标驱动。
+
+## 故障恢复
+
+- 短暂的模型请求失败由 DSH 处理。宿主传递 HTTP 状态码及 0 到 60 秒的数字型 `Retry-After`。网络传输故障按 503 处理。
+- 对 408、429、500、502、503、504，短期重试耗尽后，控制台持久化下次唤醒时间并释放容器。等待约 1、2、4、8、16 分钟，之后最多 30 分钟，加入约 10% 的随机浮动。首次成功推理会重置退避。保留更早的闹钟，手动暂停优先。401 和 403 等错误需要检查配置。
+- 重启后保留已安排的重试。进程异常中断时，明确停在等待模型响应的会话会重新入队。工具执行结果不确定时暂停，需先核对外部状态。业务接口仍应自行提供幂等键。
+- 单次活动默认最多 12 次成功推理，可通过 `MIMICO_TURNS` 调整。模型尝试次数上限为该值的 6 倍，控制台工具调用上限为 4 倍。容器有 15 分钟的运行上限。
+
+## 离线验收
+
+构建当前镜像后，从仓库根目录运行。测试通过模拟模型响应驱动真实 DSH，不需要模型密钥。
+
+```sh
+MIMICO_TEST_DSH=1 python3 -m unittest discover -s tests -p test_dsh_profile.py -v
+python3 -B plugins/revisions/test_revisions.py
+```
+
+第一组覆盖控制台工具、看板、插件加载、单次 503、持续 503、重启后回执保留和推理期间收到人类反馈。持续故障测试把测试时钟推进到唤醒点。第二组检查插件启用、损坏回退和替换。查看 [Live Context 的独立测试](../plugins/live-context/README.md#offline-integration-test) 可核对实际模型请求中的上下文变化。
