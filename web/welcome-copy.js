@@ -1,12 +1,6 @@
 export const copy = {
   en: {
     play: "Try a name game",
-    preview: "Preview the news tool",
-    live: "Live RSS feed · no model call",
-    query: "Filter headlines",
-    empty: "No matching headlines today",
-    missing: "Unavailable sources",
-    ask: "Ask Mimico about today’s news",
     noGuess: "No guess was submitted this turn.",
     start: "First steps",
     skip: "Skip to the floating island",
@@ -32,7 +26,7 @@ export const copy = {
     goalText:
       "Guess my English name on your own in as few attempts as possible. Use only the judge’s feedback. Don’t ask me any questions or request hints.",
     grant: "Give Mimico the name-guessing tool",
-    rule: "Mimico submits {n} letters per guess. The judge shows where matches occur, checking exact positions first. Each position counts once, even for repeated letters.",
+    rule: "Mimico can try any sequence of {n} letters, even if it isn’t a word. The judge marks only letters in the correct position.",
     invalid: "Enter 1–18 letters (A–Z)",
     working: "Trying a guess",
     waiting: "Mimico paused after this turn",
@@ -43,7 +37,7 @@ export const copy = {
     limit: "Demo limit reached",
     failed: "Can’t continue. Check the model or try again later.",
     win: "Got it, {name}!",
-    attempts: "Attempts · {n} / 10",
+    attempts: "Attempts · {n} / {max}",
     clues: "Letters found",
     wait: "The model is deciding what to do next. Loading a local model for the first time can take a few minutes.",
     guess: "Guess",
@@ -55,11 +49,6 @@ export const copy = {
     finish: "Give Mimico a real goal",
     tools:
       "Provide tools that can take actions or read results. You can describe API addresses and their purpose in chat. Configure keys separately.",
-    newsExample:
-      "For example, find a news story from today with its publication time and a link to the original.",
-    news: "See today’s news",
-    newsText:
-      "Find a news story published today. Give me the headline, publication time, and link to the original.",
     send: "Send",
     confirm:
       "This will send the following message in your chat with the lead agent.",
@@ -71,12 +60,6 @@ export const copy = {
   },
   zh: {
     play: "试试猜名字",
-    preview: "试用新闻工具",
-    live: "实时订阅源 · 不调用模型",
-    query: "筛选新闻标题",
-    empty: "当天没有匹配的标题",
-    missing: "无法读取的来源",
-    ask: "让 Mimico 查询今天的新闻",
     noGuess: "这一轮还没有提交猜测。",
     start: "初次体验",
     skip: "直接去浮岛",
@@ -97,7 +80,7 @@ export const copy = {
     goal: "你的目标",
     goalText: "请只根据裁判的反馈，用尽量少的尝试自己猜出我的英文名。不要向我提问或索要提示。",
     grant: "交给 Mimico 猜名工具",
-    rule: "Mimico 每次提交 {n} 个字母。裁判会标出命中字母在答案里的位置，优先匹配位置正确的字母，重复字母逐个匹配。",
+    rule: "Mimico 每次可以试任意 {n} 个英文字母，不必组成单词。裁判只标出字母和位置都正确的格子。",
     invalid: "请输入 1–18 个英文字母",
     working: "正在尝试",
     waiting: "本轮已结束，Mimico 暂停猜测",
@@ -108,7 +91,7 @@ export const copy = {
     limit: "已达试玩上限",
     failed: "未能继续，请检查模型或稍后重试。",
     win: "猜中了，{name}！",
-    attempts: "已尝试 {n} / 10 次",
+    attempts: "已尝试 {n} / {max} 次",
     clues: "已发现的字母",
     wait: "模型正在决定下一步。首次加载本地模型可能需要几分钟。",
     guess: "猜测",
@@ -120,9 +103,6 @@ export const copy = {
     finish: "你想让 Mimico 做什么？",
     tools:
       "需要外部工具时，可以在对话中说明接口地址和用途。请单独配置密钥。",
-    newsExample: "示例：找一条今天的新闻，附上发布时间和原文链接。",
-    news: "看今天的新闻",
-    newsText: "找一条今天发布的新闻，给我标题、发布时间和原文链接。",
     send: "发送",
     confirm: "这会在主脑的对话里发送以下消息。",
     noModel: "当前未配置模型",
@@ -133,12 +113,6 @@ export const copy = {
   },
   ja: {
     play: "名前当てを試す",
-    preview: "ニュースツールを試す",
-    live: "RSS フィードを直接取得 · モデル未使用",
-    query: "見出しを検索",
-    empty: "本日の該当記事はありません",
-    missing: "取得できなかった配信元",
-    ask: "今日のニュースを Mimico に聞く",
     noGuess: "今回は推測が送信されませんでした。",
     start: "はじめての体験",
     skip: "浮島へスキップ",
@@ -164,7 +138,7 @@ export const copy = {
     goalText:
       "判定結果だけを手がかりに、できるだけ少ない回数で私の英語名を自力で当ててください。私に質問したり、ヒントを求めたりしないでください。",
     grant: "Mimico に名前当てツールを渡す",
-    rule: "Mimico は毎回 {n} 文字を送ります。判定役は位置まで合っている文字を優先し、同じ文字は 1 つずつ照合して、正解での位置を示します。",
+    rule: "Mimico は毎回、英字 {n} 文字を自由に組み合わせて試せます。単語でなくても構いません。判定役は文字と位置が両方合っている箇所だけを示します。",
     invalid: "英字 1～18 文字で入力してください",
     working: "推測中",
     waiting: "このターンを終えて Mimico は一時停止中です",
@@ -176,7 +150,7 @@ export const copy = {
     failed:
       "続行できません。モデルを確認するか、しばらくしてからもう一度お試しください。",
     win: "当たりました、{name} さん！",
-    attempts: "試行回数 {n} / 10",
+    attempts: "試行回数 {n} / {max}",
     clues: "見つかった文字",
     wait: "モデルが次の行動を決めています。ローカルモデルの初回読み込みには数分かかることがあります。",
     guess: "推測",
@@ -188,11 +162,6 @@ export const copy = {
     finish: "次は Mimico に実際の目標を渡しましょう",
     tools:
       "操作を実行したり結果を読み取ったりできるツールを用意します。API のアドレスや用途はチャットで伝え、キーは別途設定してください。",
-    newsExample:
-      "例として、今日のニュースを 1 件探し、公開時刻と元記事のリンクを添えてもらいましょう。",
-    news: "今日のニュースを見る",
-    newsText:
-      "今日公開されたニュースを 1 件探して、見出し、公開時刻、元記事のリンクを教えてください。",
     send: "送信",
     confirm: "メインエージェントとのチャットに次のメッセージを送信します。",
     noModel: "モデルが設定されていません",
@@ -203,12 +172,6 @@ export const copy = {
   },
   es: {
     play: "Jugar a adivinar el nombre",
-    preview: "Probar la herramienta de noticias",
-    live: "RSS en directo · sin usar el modelo",
-    query: "Filtrar titulares",
-    empty: "No hay titulares coincidentes hoy",
-    missing: "Fuentes no disponibles",
-    ask: "Preguntar a Mimico por las noticias de hoy",
     noGuess: "No se ha enviado una propuesta en este turno.",
     start: "Primeros pasos",
     skip: "Ir directamente a la isla flotante",
@@ -234,7 +197,7 @@ export const copy = {
     goalText:
       "Adivina mi nombre en inglés por tu cuenta en el menor número de intentos posible. Usa solo las pistas del árbitro. No me hagas preguntas ni me pidas pistas.",
     grant: "Dar a Mimico la herramienta para adivinar nombres",
-    rule: "Mimico propone {n} letras por intento. El árbitro indica sus posiciones en la respuesta. Da prioridad a las letras bien colocadas y cuenta las repetidas una a una.",
+    rule: "Mimico puede probar cualquier combinación de {n} letras, aunque no forme una palabra. El árbitro solo marca las letras que están en la posición correcta.",
     invalid: "Introduce de 1 a 18 letras (A–Z)",
     working: "Intentándolo",
     waiting: "Mimico ha hecho una pausa al terminar el turno",
@@ -245,7 +208,7 @@ export const copy = {
     limit: "Has alcanzado el límite de la prueba",
     failed: "No se pudo continuar. Revisa el modelo o inténtalo más tarde.",
     win: "¡Acerté, {name}!",
-    attempts: "Intentos · {n} / 10",
+    attempts: "Intentos · {n} / {max}",
     clues: "Letras descubiertas",
     wait: "El modelo está decidiendo su próximo paso. La primera carga de un modelo local puede tardar unos minutos.",
     guess: "Intento",
@@ -257,11 +220,6 @@ export const copy = {
     finish: "Dale a Mimico un objetivo real",
     tools:
       "Proporciona herramientas para realizar acciones o consultar resultados. Puedes explicar en el chat la dirección y la función de cada API. Configura las claves por separado.",
-    newsExample:
-      "Por ejemplo, busca una noticia de hoy con la hora de publicación y el enlace al original.",
-    news: "Ver las noticias de hoy",
-    newsText:
-      "Busca una noticia publicada hoy y dame el titular, la hora de publicación y el enlace al original.",
     send: "Enviar",
     confirm:
       "Se enviará el siguiente mensaje en el chat con el agente principal.",
@@ -274,12 +232,6 @@ export const copy = {
   },
   fr: {
     play: "Essayer le jeu du prénom",
-    preview: "Essayer l’outil d’actualités",
-    live: "Flux RSS en direct · sans appel au modèle",
-    query: "Filtrer les titres",
-    empty: "Aucun titre correspondant aujourd’hui",
-    missing: "Sources indisponibles",
-    ask: "Demander les actualités du jour à Mimico",
     noGuess: "Aucun essai soumis ce tour-ci.",
     start: "Premiers pas",
     skip: "Aller directement à l’île flottante",
@@ -305,7 +257,7 @@ export const copy = {
     goalText:
       "Devine mon prénom anglais par toi-même en un minimum d’essais. Utilise uniquement les indices de l’arbitre. Ne me pose pas de questions et ne me demande pas d’indices.",
     grant: "Confier à Mimico l’outil pour deviner les noms",
-    rule: "Mimico propose {n} lettres par essai. L’arbitre indique leur position dans la réponse. Il privilégie les lettres bien placées et compte les lettres répétées une par une.",
+    rule: "Mimico peut essayer toute suite de {n} lettres, même si elle ne forme pas un mot. L’arbitre indique uniquement les lettres bien placées.",
     invalid: "Saisissez de 1 à 18 lettres (A–Z)",
     working: "Essai en cours",
     waiting: "Mimico fait une pause après ce tour",
@@ -317,7 +269,7 @@ export const copy = {
     failed:
       "Impossible de continuer. Vérifiez le modèle ou réessayez plus tard.",
     win: "J’ai trouvé, {name} !",
-    attempts: "Essais · {n} / 10",
+    attempts: "Essais · {n} / {max}",
     clues: "Lettres trouvées",
     wait: "Le modèle choisit la suite. Le premier chargement d’un modèle local peut prendre quelques minutes.",
     guess: "Proposition",
@@ -329,11 +281,6 @@ export const copy = {
     finish: "Donnez un objectif concret à Mimico",
     tools:
       "Fournissez des outils pour agir ou consulter les résultats. Vous pouvez indiquer dans le chat l’adresse et le rôle de chaque API. Configurez les clés séparément.",
-    newsExample:
-      "Par exemple, trouve un article d’aujourd’hui avec son heure de publication et le lien vers l’original.",
-    news: "Voir l’actualité du jour",
-    newsText:
-      "Trouve un article d’actualité publié aujourd’hui et donne-moi son titre, son heure de publication et le lien vers l’original.",
     send: "Envoyer",
     confirm:
       "Le message suivant sera envoyé dans votre conversation avec l’agent principal.",

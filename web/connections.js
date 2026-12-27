@@ -67,6 +67,20 @@ const strings = {
     "Posible secreto. No se envió. Bórralo del mensaje e introdúcelo por separado en un servicio de confianza.",
     "Secret possible. Envoi bloqué. Retirez-le du message et saisissez-le à part pour un service de confiance.",
   ],
+  saving: [
+    "Checking…",
+    "正在验证…",
+    "確認中…",
+    "Verificando…",
+    "Vérification…",
+  ],
+  saved: [
+    "Connected",
+    "已连接",
+    "接続しました",
+    "Conectado",
+    "Connexion établie",
+  ],
   save: ["Apply", "应用", "適用", "Aplicar", "Appliquer"],
   clear: [
     "Remove key",
@@ -89,7 +103,7 @@ function label(language, name) {
 }
 export const connectionTitle = (language) => label(language, "title");
 export function looksSensitive(text) {
-  return /(?:\b(?:sk-|tvly-|gh[pousr]_|github_pat_|xox[baprs]-)[\w-]{14,}|\bBearer\s+[a-z\d._~+\/=-]{10,}|\beyJ[\w-]{8,}\.[\w-]{6,}\.[\w-]{6,}|(?:api[_ -]?key|access[_ -]?token|token|client[_ -]?secret|password|密钥|令牌|密码)["']?\s*[:=：]\s*["']?[a-z\d._~+\/=-]{8,}|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----)/i.test(
+  return /(?:\b(?:sk-|tvly-|gh[pousr]_|github_pat_|xox[baprs]-)[\w-]{14,}|\bBearer\s+[a-z\d._~+\/=-]{10,}|\beyJ[\w-]{8,}\.[\w-]{6,}\.[\w-]{6,}|(?:api[_ -]?key(?:[_ -]?id)?|access[_ -]?token|token|(?:client[_ -]?)?secret(?:[_ -]?key)?|password|密钥|令牌|密码)["']?\s*[:=：]\s*["']?[a-z\d._~+\/=-]{8,}|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----)/i.test(
     text,
   );
 }
@@ -142,7 +156,8 @@ export async function openConnections(
     ${warn ? `<p role="alert">${tr("warn")}</p>` : ""}
     <select required hidden aria-label="${tr("pick")}"></select>
     <small class="target"></small>
-    <label hidden>${tr("key")}<input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192"></label>
+    <small class="service-notice"></small><section class="credentials" hidden></section>
+    <label class="single" hidden>${tr("key")}<input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192"></label>
     <small class="privacy">${enabled ? tr("info") : ""}</small>
     <p hidden class="terms">${tr("query")} <a hidden href="https://mwmbl.org/terms" target="_blank" rel="noreferrer">${tr("terms")}</a></p>
     <small role="alert"></small>
@@ -154,9 +169,13 @@ export async function openConnections(
     save = el(".apply"),
     clear = el(".remove"),
     error = el("small[role=alert]");
+  const credentials = el(".credentials");
+  function wipe() {
+    for (const field of d.querySelectorAll("input")) field.value = "";
+  }
   document.body.append(d);
   d.onclose = () => {
-    input.value = "";
+    wipe();
     d.remove();
   };
   el(".dismiss").onclick = () => d.close();
@@ -196,6 +215,7 @@ export async function openConnections(
       requires_key: true,
       active: item.connected,
     });
+  for (const item of data.services || []) choices.push(item);
   if (data.search) {
     for (const p of data.search.providers.filter((p) => p.available))
       choices.push({
@@ -221,16 +241,31 @@ export async function openConnections(
     );
   function change() {
     const item = choices.find((c) => c.id === select.value);
-    error.textContent = input.value = "";
+    error.textContent = "";
+    wipe();
+    credentials.replaceChildren();
+    credentials.hidden = !item?.fields;
+    el(".service-notice").textContent =
+      item?.notice?.[language] || item?.notice?.en || "";
+    for (const [id, title] of Object.entries(item?.fields || {})) {
+      const label = document.createElement("label"),
+        field = input.cloneNode(false);
+      label.textContent = title;
+      field.dataset.field = id;
+      field.required = true;
+      label.append(field);
+      credentials.append(label);
+    }
     el(".target").textContent =
       item?.host || (item?.search && !item.requires_key ? tr("none") : "");
     input.required = !!item?.requires_key;
-    el("label").hidden = !input.required;
+    el(".single").hidden = !input.required;
     el(".terms").hidden = !item?.search;
     el(".terms a").hidden = item?.id !== "mwmbl";
     clear.hidden = !(item?.active && !item.search);
     save.hidden = !item;
     if (input.required) input.focus();
+    else credentials.querySelector("input")?.focus();
   }
   select.value = choices.some((c) => c.id === initial) ? initial : "";
   select.onchange = change;
@@ -238,19 +273,33 @@ export async function openConnections(
   async function apply(remove) {
     if (save.disabled || !select.value) return;
     save.disabled = clear.disabled = select.disabled = true;
+    const fields = [...credentials.querySelectorAll("input")];
     const body = {
       provider: select.value,
-      ...(remove ? { clear: true } : { key: input.value.trim() }),
+      ...(remove
+        ? { clear: true }
+        : fields.length
+          ? {
+              fields: Object.fromEntries(
+                fields.map((field) => [
+                  field.dataset.field,
+                  field.value.trim(),
+                ]),
+              ),
+            }
+          : { key: input.value.trim() }),
     };
-    input.value = "";
+    save.textContent = tr("saving");
+    wipe();
     try {
       await send(body);
       d.close();
-      await refresh();
+      await refresh(!remove && fields.length ? tr("saved") : "");
     } catch {
       error.textContent = tr("error");
     } finally {
       save.disabled = clear.disabled = select.disabled = false;
+      save.textContent = tr("save");
     }
   }
   el("form").onsubmit = (e) => {

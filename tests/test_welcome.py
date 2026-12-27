@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from integrations.welcome import positions, register
+from integrations.welcome import MAX_ATTEMPTS, matches, register
 from mimico import sandbox
 from mimico.api import create
 
@@ -51,11 +51,15 @@ class Model:
 
 
 class Matches(unittest.TestCase):
-    def test_exact_before_misplaced_repeated_letters(self):
-        self.assertEqual(positions("Anna", "ALAN"), [1, None, 4, 2])
-        self.assertEqual(positions("Anna", "AAAA"), [1, None, None, 4])
-        self.assertEqual(positions("Anna", "NNNA"), [None, 2, 3, 4])
-        self.assertEqual(positions("Anna", "NAAN"), [2, 1, 4, 3])
+    def test_misplaced_and_absent_letters_give_identical_feedback(self):
+        self.assertEqual(matches("Anna", "NAAN"), [False] * 4)
+        self.assertEqual(matches("Anna", "NAAN"), matches("Anna", "QXZJ"))
+        self.assertEqual(matches("Anna", "ALAN"), matches("Anna", "AQXZ"))
+
+    def test_repeats_checked_independently_ignoring_case(self):
+        self.assertEqual(matches("Anna", "aaaa"), [True, False, False, True])
+        self.assertEqual(matches("Anna", "NNNA"), [False, True, True, True])
+        self.assertEqual(matches("Anna", "aNNa"), [True] * 4)
 
 
 @unittest.skipUnless(sandbox.available(), "requires Linux bwrap sandbox")
@@ -98,7 +102,13 @@ class Welcome(unittest.TestCase):
     def test_isolation_and_resume(self):
         self.assertEqual(
             self.get(),
-            {"model": "offline", "status": "ready", "length": 0, "attempts": []},
+            {
+                "model": "offline",
+                "status": "ready",
+                "length": 0,
+                "max_attempts": MAX_ATTEMPTS,
+                "attempts": [],
+            },
         )
         goal = "Guess my English name in as few attempts as possible."
         self.model.steps = [
@@ -115,20 +125,27 @@ class Welcome(unittest.TestCase):
         first = self.post("start", name="AnNa", goal=goal)
         self.assertEqual(
             first,
-            {"model": "offline", "status": "running", "length": 4, "attempts": []},
+            {
+                "model": "offline",
+                "status": "running",
+                "length": 4,
+                "max_attempts": MAX_ATTEMPTS,
+                "attempts": [],
+            },
         )
         waiting = self.wait("waiting")
         self.assertNotIn("answer", waiting)
         self.assertEqual(waiting["reply"], "Trying again?")
         self.assertNotIn("private", json.dumps(waiting))
-        expected = {"guess": "ALAN", "positions": [1, None, 4, 2]}
+        expected = {"guess": "ALAN", "matches": [True, False, False, False]}
         self.assertEqual(waiting["attempts"], [expected])
+        self.assertTrue(all(type(x) is bool for x in waiting["attempts"][0]["matches"]))
         self.post("start", 409, name="Test", goal=goal)
         self.assertEqual(self.post("continue")["status"], "running")
         won = self.wait("won")
         self.assertEqual(won["answer"], "AnNa")
         self.assertEqual(
-            won["attempts"], [expected, {"guess": "ANNA", "positions": [1, 2, 3, 4]}]
+            won["attempts"], [expected, {"guess": "ANNA", "matches": [True] * 4}]
         )
         self.assertNotIn("reply", won)
         self.assertEqual(len(self.model.inputs), 4)
@@ -139,7 +156,9 @@ class Welcome(unittest.TestCase):
         last = self.model.inputs[-1][0]
         receipts = [json.loads(m["content"]) for m in last if m["role"] == "tool"]
         self.assertIn("error", receipts[0])
-        self.assertEqual(receipts[1], dict(**expected, won=False, remaining=9))
+        self.assertEqual(
+            receipts[1], dict(**expected, won=False, remaining=MAX_ATTEMPTS - 1)
+        )
         self.assertFalse(self.model.closed)
         self.assertEqual(self.engine.s.all("SELECT * FROM events"), before)
         self.assertEqual(self.engine.s.all("SELECT * FROM goals"), [])
@@ -157,18 +176,38 @@ class Welcome(unittest.TestCase):
         self.assertEqual(self.get()["status"], "ready")
         self.assertEqual(self.model.inputs, [])
 
-    def test_ten_guesses_then_fresh_round(self):
-        self.model.steps = [guess("Z") for _ in range(10)] + [guess("A" * 18)]
+    def test_full_allowance_across_wakes_then_fresh_round(self):
+        self.assertEqual(MAX_ATTEMPTS, 26)
+        self.model.steps = [guess("Z") for _ in range(MAX_ATTEMPTS)] + [guess("A" * 18)]
         self.post("start", name="A", goal="Guess")
+        for n in (12, 24):
+            paused = self.wait("waiting")
+            self.assertEqual(len(paused["attempts"]), n)
+            self.assertNotIn("answer", paused)
+            self.assertEqual(self.post("continue")["status"], "running")
         result = self.wait("limit")
         self.assertNotIn("answer", result)
-        self.assertEqual(len(result["attempts"]), 10)
-        self.assertEqual(len(self.model.inputs), 10)
+        self.assertEqual(len(result["attempts"]), MAX_ATTEMPTS)
+        self.assertEqual(len(self.model.inputs), MAX_ATTEMPTS)
         self.post("continue", 409)
         self.post("start", name="a" * 18, goal="Guess again")
         self.assertEqual(self.wait("won")["answer"], "a" * 18)
         self.assertFalse(self.model.closed)
         self.assertEqual(self.model.steps, [])
+
+    def test_nonwords_and_win_on_final_guess(self):
+        with patch("integrations.welcome.MAX_ATTEMPTS", 2):
+            self.model.steps = [guess("XJJX"), guess("jXXj")]
+            self.post("start", name="JxxJ", goal="Guess")
+            result = self.wait("won")
+        self.assertEqual(result["max_attempts"], 2)
+        self.assertEqual(
+            result["attempts"],
+            [
+                {"guess": "XJJX", "matches": [False] * 4},
+                {"guess": "JXXJ", "matches": [True] * 4},
+            ],
+        )
 
     def test_interrupted_model_cannot_publish_a_late_guess(self):
         entered, release, finished = Event(), Event(), Event()

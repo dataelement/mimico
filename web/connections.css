@@ -93,3 +93,26 @@
   filter: brightness(1.15);
   box-shadow: inset 0 0 0 1px #cfb3ff88;
 }
+#connections .credentials {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border: none;
+  border-radius: 0;
+  text-align: left;
+  width: 100%;
+  backdrop-filter: none;
+}
+#connections .credentials[hidden] {
+  display: none;
+}
+#connections .service-notice {
+  color: #c4fc62;
+}
+#connections .credentials label {
+  display: block;
+  min-width: 0;
+}

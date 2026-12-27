@@ -7,7 +7,39 @@ from urllib.parse import urlsplit
 from fastapi import HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
+from mimico.assets import valid
 from mimico.llm import ChatModel
+
+
+def add_service(app, name, *, label, host, fields, configure, connected, notice=None):
+    """A trusted extension owns its secrets. Expose only labels and status."""
+    if not hasattr(app.state, "services"):
+        app.state.services = {}
+    if not fields or valid(name) in app.state.services:
+        raise ValueError("Duplicate or invalid connection")
+    for key in fields:
+        valid(key)
+    app.state.services[name] = (
+        {
+            "id": "service/" + name,
+            "name": label,
+            "host": host,
+            "fields": dict(fields),
+            "notice": notice or {},
+        },
+        configure,
+        connected,
+    )
+
+
+def _valid_key(key):
+    return (
+        isinstance(key, str)
+        and len(key) <= 8192
+        and key.isascii()
+        and key.isprintable()
+        and " " not in key
+    )
 
 
 def register(app):
@@ -36,6 +68,10 @@ def register(app):
         service = getattr(app.state, "web_search", None)
         return {
             "model": target,
+            "services": [
+                {**public, "active": bool(connected())}
+                for public, _, connected in getattr(app.state, "services", {}).values()
+            ],
             "connected": engine.model is not None,
             "search": service.status() if service else None,
             "tools": [
@@ -57,7 +93,17 @@ def register(app):
             data = await request.json()
         except (ValueError, RecursionError):
             raise invalid from None
-        if not isinstance(data, dict) or data.keys() - {"provider", "key", "clear"}:
+        if not isinstance(data, dict):
+            raise invalid
+        if "fields" in data:
+            if set(data) != {"provider", "fields"}:
+                raise invalid
+            if not data["fields"]:
+                raise invalid
+            return await run_in_threadpool(
+                set_fields, data["provider"], data["fields"], invalid
+            )
+        if data.keys() - {"provider", "key", "clear"}:
             raise invalid
         provider = data.get("provider")
         key = data.get("key", "")
@@ -65,13 +111,33 @@ def register(app):
         if (
             not isinstance(provider, str)
             or type(clear) is not bool
-            or not isinstance(key, str)
-            or len(key) > 8192
+            or not _valid_key(key)
             or (clear and key)
-            or (key and (not key.isascii() or not key.isprintable() or " " in key))
         ):
             raise invalid
+        if provider.startswith("service/") and clear:
+            return await run_in_threadpool(set_fields, provider, {}, invalid)
         return await run_in_threadpool(apply, provider, key, clear, invalid)
+
+    def set_fields(provider, values, invalid):
+        if not isinstance(provider, str) or not provider.startswith("service/"):
+            raise invalid
+        service = getattr(app.state, "services", {}).get(provider[8:])
+        if not service or not isinstance(values, dict):
+            raise invalid
+        public, configure, _ = service
+        if values and (
+            values.keys() != public["fields"].keys()
+            or not all(_valid_key(key) and key for key in values.values())
+        ):
+            raise invalid
+        # Never return an upstream response, exception body or credential.
+        try:
+            with lock:
+                configure(values)
+        except Exception:  # noqa: BLE001 - plugin errors may contain a secret
+            raise invalid from None
+        return {"ok": True}
 
     def apply(provider, key, clear, invalid):
         service = getattr(app.state, "web_search", None)

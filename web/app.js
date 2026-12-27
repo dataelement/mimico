@@ -1264,18 +1264,32 @@ async function refresh(force = false) {
     $("#progress").innerHTML = recent();
   } else render();
 }
-function navigate() {
+const openService = (initial) =>
+  openConnections(
+    lang,
+    async (message) => {
+      await refresh();
+      if (message) toast(message);
+    },
+    { initial },
+  );
+async function navigate() {
   close();
   openChat = false;
   frameVersion = null;
-  route = current();
+  const service = /^#connect\/([a-z][a-z0-9_-]{0,47})$/.exec(location.hash);
+  route = service ? "settings" : current();
   filter = "";
   more = [];
   window.scrollTo(0, 0);
   pauseReplay();
   player = null;
   if (state) render();
-  else refresh(true);
+  else await refresh(true);
+  if (service && state?.connections && location.hash === service[0]) {
+    window.history.replaceState(null, "", "#settings");
+    openService("service/" + service[1]);
+  }
 }
 function localizedState(s) {
   const specs = new Map(s.examples.map((a) => [a.id, a]));
@@ -1438,10 +1452,7 @@ async function execute(cmd) {
   const [k, id, extra] = cmd.split(":"),
     i = Number(id),
     a = agent(id || "root");
-  if (k === "connections")
-    return openConnections(lang, () => refresh(), {
-      initial: state.model ? "" : "model",
-    });
+  if (k === "connections") return openService(state.model ? "" : "model");
   if (k === "language") return languageMenu();
   if (k === "locale" && Object.hasOwn(languages, id)) {
     if (id === lang) return close();

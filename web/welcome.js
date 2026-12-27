@@ -1,5 +1,5 @@
 import { lang, languages, preference } from "./i18n.js";
-import { goalIdeas, ideaCards, bindIdeas } from "./goal-ideas.js";
+import { goalIdeas, ideaCards, bindIdeas, paperGoal } from "./goal-ideas.js";
 import {
   connectionTitle,
   guardMessages,
@@ -22,13 +22,10 @@ let language = lang,
   timer,
   nickname = "",
   goal = w.goalText;
-let realGoal = "",
+let realGoal = location.hash === "#paper" ? paperGoal(language) : "",
   hasConnections = false,
   modelTarget = false,
-  firstGoal = true,
-  canReadNews = false,
-  feed,
-  query = "";
+  firstGoal = true;
 try {
   localStorage.setItem("mimico.visited", "1");
 } catch {}
@@ -73,13 +70,13 @@ function intro() {
 read -rp 'Model ID: ' MIMICO_MODEL
 read -rsp 'API key: ' OPENAI_API_KEY
 export OPENAI_BASE_URL MIMICO_MODEL OPENAI_API_KEY
-python -m mimico --extension integrations.welcome${canReadNews ? " --extension integrations.news" : ""}</pre>
+python -m mimico --extension integrations.welcome</pre>
    ${btn("check", w.check)}`;
   }
   return `<h1>${w.intro}</h1><p>${w.introBody}</p>
   ${box(w.ready, game.model)}
   <p class="hint">${w.modelHint}</p>
-  ${btn("name", w.play)}${canReadNews ? btn("preview", w.preview, true) : ""}`;
+  ${btn("name", w.play)}`;
 }
 function nameEntry() {
   return `<h1>${w.name}</h1><p>${w.nameHint}</p>
@@ -109,16 +106,14 @@ function board() {
   };
   const letters = Array(game.length).fill("");
   const attempts = game.attempts.map((row) => {
-    const hits = [];
-    row.positions.forEach((n, i) => {
-      if (!n) return;
-      letters[n - 1] = row.guess[i];
-      hits.push(row.guess[i] + "\u00a0→\u00a0" + n);
+    const marks = row.matches.map((hit, i) => {
+      if (hit) letters[i] = row.guess[i];
+      return hit ? "✓" : "×";
     });
-    return `<tr><td>${esc(row.guess)}</td><td>${esc(hits.join(" · ") || w.nothing)}</td></tr>`;
+    return `<tr><td>${esc(row.guess)}</td><td class="marks">${marks.map((mark) => `<span class="${mark === "✓" ? "right" : "wrong"}">${mark}</span>`).join("")}</td></tr>`;
   });
   return `<h1>${esc(titles[status])}</h1>
- <small>${w.attempts.replace("{n}", attempts.length)}</small>
+ <small>${w.attempts.replace("{n}", attempts.length).replace("{max}", game.max_attempts)}</small>
  <div class="tiles" aria-label="${esc(w.clues)}">${letters.map((c, i) => `<span class="${c ? "hit" : ""}"><i>${i + 1}</i>${esc(c || "·")}</span>`).join("")}</div>
  ${attempts.length ? `<div class="log"><table><thead><tr><th>${w.guess}</th><th>${w.matches}</th></tr></thead><tbody>${attempts.reverse().join("")}</tbody></table></div>` : ""}
  ${live ? `<p class="hint pulse">${w.wait}</p>` : ""}
@@ -138,51 +133,16 @@ function finish() {
   <button ${!game.model || !realGoal.trim() ? "disabled" : ""}>${c.submit}</button>
   </form>
   <p class="hint">${game.model ? w.tools : w.setup}</p>
-  <div class="next-options">${hasConnections ? btn("connect", connectionTitle(language), true) : ""}${game.model && canReadNews ? btn("preview", w.preview, true) : ""}${goHome()}</div>`;
-}
-function preview() {
-  const missing = Object.keys(feed?.errors || {});
-  return `<h1>${w.news}</h1><small>${w.live}</small>
- <form id="filter"><input maxlength="100" aria-label="${w.query}" placeholder="${w.query}" value="${esc(query)}"><button aria-label="${w.query}">→</button></form>
- ${
-   feed
-     ? `<div class="headlines"><small>${esc(feed.date)} · ${esc(feed.timezone)}</small>
- ${feed.items.map((item) => `<a rel="noreferrer" target="_blank" href="${esc(item.url)}"><small>${esc(item.source)} · ${esc(item.published_at.slice(11, 16))}</small>${esc(item.title)}</a>`).join("") || `<p>${w.empty}</p>`}
- ${missing.length ? `<small>${w.missing} · ${esc(missing.join(", "))}</small>` : ""}</div>`
-     : "<p>···</p>"
- }
- ${btn("news", w.ask)}${btn("intro", w.back, true)}`;
-}
-let version = 0;
-async function readFeed() {
-  const id = ++version;
-  view = "preview";
-  feed = null;
-  render();
-  try {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    const data = await request("news/preview", {
-      timezone: zone,
-      title_contains: query,
-      limit: 4,
-    });
-    if (id !== version) return;
-    feed = data;
-    if (view === "preview") render();
-  } catch {
-    if (id === version && view === "preview")
-      $("#error").textContent = w.failed;
-  }
+  <div class="next-options">${hasConnections ? btn("connect", connectionTitle(language), true) : ""}${goHome()}</div>`;
 }
 function confirm() {
-  const msg =
-    view === "share" ? w.shareText.replace("{name}", game.answer) : w.newsText;
-  return `<h1>${view === "share" ? w.share.replace("{name}", esc(game.answer)) : w.news}</h1>
+  const msg = w.shareText.replace("{name}", game.answer);
+  return `<h1>${w.share.replace("{name}", esc(game.answer))}</h1>
  <p>${w.confirm}</p>
  <form id="send">
  <textarea id="text" required maxlength="16000" rows="3" aria-label="${w.send}">${esc(msg)}</textarea>
  <button>${w.send}</button></form>
- ${btn(view === "share" ? "board" : "preview", w.back, true)}`;
+ ${btn("board", w.back, true)}`;
 }
 const steps = {
   intro,
@@ -191,8 +151,6 @@ const steps = {
   board,
   finish,
   share: confirm,
-  news: confirm,
-  preview,
 };
 function render() {
   document.documentElement.lang = language === "zh" ? "zh-CN" : language;
@@ -208,8 +166,6 @@ function render() {
     board: 4,
     share: 4,
     finish: 5,
-    news: 5,
-    preview: 5,
   }[view];
   $("#step").innerHTML =
     `<div class="steps" aria-hidden="true">${Array.from({ length: 5 }, (_, i) => `<b class="${i < index ? "filled" : ""}"></b>`).join("")}</div>` +
@@ -255,7 +211,6 @@ async function perform(action, body) {
         !state.model &&
         !!(await request("connections")).model;
       firstGoal = !state.goals.some((g) => g.author === "human");
-      canReadNews = state.environment.some((t) => t.name === "news");
       if (state.start_page !== location.pathname) throw Error(w.noGuide);
     }
     const response = await request(
@@ -268,20 +223,10 @@ async function perform(action, body) {
     view = game.status === "ready" ? "intro" : "board";
     if (
       action === "check" &&
-      location.hash === "#goals" &&
+      ["#goals", "#paper"].includes(location.hash) &&
       !["running", "waiting"].includes(game.status)
     )
       view = "finish";
-    if (
-      action === "check" &&
-      location.hash === "#news" &&
-      game.model &&
-      canReadNews &&
-      !["running", "waiting"].includes(game.status)
-    ) {
-      await readFeed();
-      return;
-    }
     if (changed || action !== "poll") render();
     if (game.status === "running")
       timer = setTimeout(() => perform("poll"), 1500);
@@ -323,10 +268,6 @@ $("#step").onsubmit = (e) => {
     case "grant":
       if (goal.trim()) perform("start", { name: nickname, goal: goal.trim() });
       break;
-    case "filter":
-      query = $("#filter input").value.trim();
-      readFeed();
-      break;
     case "send":
       if ($("#text").value.trim())
         perform("send", { text: $("#text").value.trim() });
@@ -347,7 +288,6 @@ $("#step").onclick = (e) => {
       { initial: game.model || !modelTarget ? "" : "model" },
     );
   if (action === "check") return perform(action);
-  if (action === "preview") return readFeed();
   if (action === "continue" || action === "stop") return perform(action, {});
   view = action;
   render();

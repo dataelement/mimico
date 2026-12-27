@@ -10,24 +10,13 @@ from fastapi import APIRouter, HTTPException
 
 from mimico.engine import Engine
 
-MAX_ATTEMPTS = 10
+MAX_ATTEMPTS = 26
 LETTERS = re.compile("[A-Za-z]{1,18}")
 
 
-def positions(answer, guess):
-    """One-based matches. Reserve exact hits before consuming other letters."""
-    unused = list(answer.upper())
-    result = [None] * len(guess)
-    for i, letter in enumerate(guess):
-        if unused[i] == letter:
-            result[i] = i + 1
-            unused[i] = None
-    for i, letter in enumerate(guess):
-        if result[i] is None and letter in unused:
-            j = unused.index(letter)
-            result[i] = j + 1
-            unused[j] = None
-    return result
+def matches(answer, guess):
+    """Reveal only exact hits, never whether a letter occurs elsewhere."""
+    return [a == b for a, b in zip(answer.upper(), guess.upper(), strict=True)]
 
 
 class Game:
@@ -55,9 +44,9 @@ class Game:
             ):
                 raise ValueError(f"Expected one guess of {self.length} letters A-Z")
             guess = guess.upper()
-            row = {"guess": guess, "positions": positions(self.name, guess)}
+            row = {"guess": guess, "matches": matches(self.name, guess)}
             self.attempts.append(row)
-            won = guess == self.name.upper()
+            won = all(row["matches"])
             remaining = MAX_ATTEMPTS - len(self.attempts)
             if won or not remaining:
                 self.status = "won" if won else "limit"
@@ -82,11 +71,11 @@ class Game:
                         return
                 trial.assets.attach(
                     "guess",
-                    f'Judge an English name guess. Name length {self.length}. Payload {{"guess":"..."}} must contain '
-                    f"{self.length} A-Z letters, case insensitive. Returns guess, "
-                    "positions (one 1-based answer index per letter or null, exact "
-                    "matches first, then left to right, each index used once), "
-                    f"won (exact name), remaining (out of {MAX_ATTEMPTS} guesses).",
+                    f"Judge an English name guess. Name length {self.length}. "
+                    "Any sequence of that many A-Z letters is valid, including "
+                    "repeats and nonwords. Returns guess, matches (one boolean "
+                    "per letter, true only at the correct position, ignoring case), "
+                    f"won (all match), remaining (out of {MAX_ATTEMPTS} guesses).",
                     self.judge,
                     parameters={
                         "type": "object",
@@ -106,8 +95,14 @@ class Game:
                 trial.goal(id=self.goal_id, status="active")
 
             before = trial.s.one("SELECT max(id) AS id FROM events")["id"]
+            previous_attempts = len(self.attempts)
             trial.cycle("root")
-            if trial.s.agent("root")["status"] != "error":
+            agent = trial.s.agent("root")
+            # Reaching the host's per-wake budget after making progress is a
+            # pause. Keep the checkpoint and wait for an explicit continuation.
+            if agent["status"] != "error" or (
+                agent["step"] == 2 * trial.limit and len(self.attempts) > previous_attempts
+            ):
                 outcome = "waiting"
             # Only user-facing events, never checkpoints, tool traces or exceptions.
             public = trial.s.all(
@@ -181,6 +176,7 @@ def register(app):
                 "model": getattr(host.model, "model", None),
                 "status": game.status if game else "ready",
                 "length": game.length if game else 0,
+                "max_attempts": MAX_ATTEMPTS,
                 "attempts": list(game.attempts) if game else [],
             }
             if game and game.status == "won":

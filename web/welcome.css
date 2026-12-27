@@ -329,45 +329,30 @@ td:last-child {
     animation: none;
   }
 }
-#filter {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-#filter button {
-  width: 48px;
-  flex: none;
-  padding: 8px;
-  margin: 0;
-}
-#filter input {
-  font-size: 15px;
-  text-align: left;
-  min-width: 0;
+.marks {
   letter-spacing: 0;
+  line-height: 1.6;
 }
-.headlines {
-  text-align: left;
-  max-height: min(38dvh, 360px);
-  overflow: auto;
-  scrollbar-width: thin;
+.marks span {
+  display: inline-block;
+  width: 1.15em;
+  text-align: center;
 }
-.headlines a {
-  display: block;
-  padding: 11px 6px;
-  font-size: 15px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
+.marks .wrong {
+  color: #a89cbf;
 }
-.headlines a + a {
-  border-top: 1px solid var(--border);
-}
-.headlines a small {
-  display: block;
-  font:
-    13px/1.6 ui-monospace,
-    monospace;
+.marks .right {
   color: var(--lime);
+}
+.log table {
+  table-layout: auto;
+  min-width: 100%;
+}
+.log td {
+  white-space: nowrap;
+}
+.log td:first-child {
+  letter-spacing: 0.05em;
 }
 body[data-step="finish"] section {
   width: min(100%, 600px);

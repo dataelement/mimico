@@ -21,6 +21,11 @@ export const goalIdeas = {
         title: "Maintain an open-source project",
         text: "Review the issues and pull requests opened in my repository over the past 7 days. Pick the 3 most urgent, explain why and draft replies for me to review. Don’t send messages, change the repository or merge anything.",
       },
+      {
+        id: "paper",
+        title: "US paper trading",
+        text: "Trade US stocks only in Alpaca Paper Trading (https://paper-api.alpaca.markets) using IEX market data. Read the paper account’s actual starting equity before trading. Choose your strategy and aim to keep maximum drawdown at or below 10%. Build a dashboard showing cumulative returns versus SPY and drawdowns. Never trade live or write down API keys.",
+      },
     ],
   },
   zh: {
@@ -44,6 +49,11 @@ export const goalIdeas = {
       {
         title: "开源项目运营",
         text: "梳理我的仓库过去 7 天新增的 Issue 和 PR，选出最需要优先处理的 3 项，说明理由并拟好回复供我审核。不要发送消息、修改仓库或合并代码。",
+      },
+      {
+        id: "paper",
+        title: "量化交易 · 美股模拟盘",
+        text: "仅在 Alpaca Paper Trading（https://paper-api.alpaca.markets）做美股模拟交易，使用 IEX 行情。交易前从模拟账户读取实际起始净值。自主选择策略，力争把最大回撤控制在 10% 以内。搭建看板，对比组合与 SPY 的累计收益曲线，展示回撤变化。禁止实盘交易，不要写入密钥。",
       },
     ],
   },
@@ -69,6 +79,11 @@ export const goalIdeas = {
         title: "オープンソースの運営",
         text: "私のリポジトリで過去 7 日間に作成された Issue とプルリクエストから、優先すべき 3 件を選んでください。理由を添えて返信案を作り、私の確認を待ってください。メッセージの送信、リポジトリの変更、マージはしないでください。",
       },
+      {
+        id: "paper",
+        title: "米国株の模擬取引",
+        text: "Alpaca Paper Trading（https://paper-api.alpaca.markets）でのみ、IEX の相場データを使って米国株の模擬取引を行ってください。取引前に模擬口座から実際の純資産額を取得し、初期値としてください。戦略は自由に選び、最大ドローダウンを 10% 以内に抑えることを目指してください。累積リターンを SPY と比較し、ドローダウンの推移も示すダッシュボードを作ってください。実取引と API キーの記録は禁止です。",
+      },
     ],
   },
   es: {
@@ -93,6 +108,11 @@ export const goalIdeas = {
         title: "Proyecto de código abierto",
         text: "Revisa las incidencias y las pull requests abiertas en mi repositorio en los últimos 7 días. Elige las 3 más urgentes, explica por qué y redacta respuestas para que las revise. No envíes mensajes, modifiques el repositorio ni fusiones cambios.",
       },
+      {
+        id: "paper",
+        title: "Simulación de bolsa en EE. UU.",
+        text: "Simula la compraventa de acciones de EE. UU. solo en Alpaca Paper Trading (https://paper-api.alpaca.markets) con datos de IEX. Antes de operar, consulta el valor neto inicial de la cuenta simulada. Elige la estrategia e intenta limitar la caída máxima al 10 %. Crea un panel que compare la rentabilidad acumulada con la de SPY y muestre las caídas. No operes con dinero real ni registres claves de API.",
+      },
     ],
   },
   fr: {
@@ -116,6 +136,11 @@ export const goalIdeas = {
       {
         title: "Gérer un projet open source",
         text: "Examine les issues et les pull requests ouvertes dans mon dépôt au cours des 7 derniers jours. Choisis les 3 plus urgentes, justifie ce choix et rédige des réponses pour que je les relise. N’envoie aucun message, ne modifie pas le dépôt et ne fusionne aucun changement.",
+      },
+      {
+        id: "paper",
+        title: "Simulation sur actions américaines",
+        text: "Simule les transactions sur actions américaines uniquement dans Alpaca Paper Trading (https://paper-api.alpaca.markets) avec les données d’IEX. Avant tout ordre, relève la valeur nette initiale du compte simulé. Choisis ta stratégie et vise une baisse maximale de 10 % ou moins. Crée un tableau de bord qui compare le rendement cumulé à celui de SPY et montre les baisses depuis les sommets. N’envoie aucun ordre réel et ne consigne aucune clé API.",
       },
     ],
   },
@@ -152,16 +177,27 @@ const icons = [
    <path fill="currentColor" d="M3 4h1v8H3zm1 5h5V8h2V6h1v2h-1v1H9v1H4zM2 1h4v1h1v3H6v1H2V5H1V2h1zm0 10h4v1h1v2H6v1H2v-1H1v-2h1zM10 2h4v1h1v3h-1v1h-4V6H9V3h1z"/>
    <path fill="#284953" d="M3 3h2v2H3zm0 9h2v2H3zm8-8h2v2h-2z"/>
    <path fill="#e6ffca" d="M2 1h3v1H2zm8 1h3v1h-3zM2 11h3v1H2z"/>`,
+  // Candlesticks
+  `<path fill="#846aa8" d="M1 14h14v1H1zM1 3h1v1H1zm4 0h1v1H5zm5 8h1v1h-1z"/>
+   <path fill="#65efce" d="M3 6h1v7H3zM2 8h3v4H2zM13 1h1v8h-1zM12 3h3v4h-3z"/>
+   <path fill="#b3ffef" d="M2 8h3v1H2zM12 3h3v1h-3z"/>
+   <path fill="currentColor" d="M8 2h1v10H8zM7 4h3v6H7z"/>
+   <path fill="#ffdae9" d="M7 4h3v1H7z"/>
+   <path fill="#d65a8a" d="M7 9h3v1H7z"/>`,
 ];
 
 function suggestions(language) {
   return goalIdeas[language]?.ideas ?? goalIdeas.en.ideas;
 }
 
+export function paperGoal(language) {
+  return suggestions(language).find(({ id }) => id === "paper").text;
+}
+
 export function ideaCards(language) {
   const buttons = suggestions(language).map(
-    ({ title }, index) =>
-      `<button type="button" data-idea="${index}" aria-pressed="false">
+    ({ id, title }, index) =>
+      `<button type="button" data-idea="${index}"${id ? ` data-idea-id="${id}"` : ""} aria-pressed="false">
         <svg viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true" focusable="false">${icons[index]}</svg>
         <span>${title}</span>
       </button>`,

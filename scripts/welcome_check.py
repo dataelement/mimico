@@ -20,7 +20,7 @@ sys.path.insert(0, str(root))
 sys.path.insert(0, str(root / "tests"))
 from test_welcome import Model, guess
 
-from integrations import connections, news, search, welcome
+from integrations import connections, search, welcome
 from mimico.api import create
 
 
@@ -51,10 +51,24 @@ def check(out):
             home,
             extensions=[
                 welcome.register,
-                news.register,
                 search.register,
                 connections.register,
             ],
+        )
+        fields = {}
+
+        def save(values):
+            fields.clear()
+            fields.update(values)
+
+        connections.add_service(
+            app,
+            "sample",
+            label="Sample integration",
+            host="https://api.example",
+            fields={"id": "Key ID", "secret": "Secret Key"},
+            configure=save,
+            connected=lambda: bool(fields),
         )
         host = app.state.engine
         assert host.model is None
@@ -124,7 +138,8 @@ def check(out):
             pg.click("#grant button")
             step("board")
             pg.wait_for_selector('[data-act="continue"]')
-            assert "A → 4" in pg.inner_text("table").replace("\u00a0", " ")
+            assert pg.locator(".marks span").all_text_contents() == ["✓", "×", "×", "×"]
+            assert pg.locator(".tiles .hit").count() == 1
             snap("wait")
             pg.reload()
             button("continue")
@@ -138,19 +153,20 @@ def check(out):
             assert host.s.all(
                 "SELECT id FROM events WHERE kind='feedback' AND text LIKE '%Anna%'"
             )
-            assert pg.locator("[data-idea]").count() == 4
+            assert pg.locator("[data-idea]").count() == 5
             for loc in ("ja", "es", "fr", "zh", "en"):
                 pg.select_option("#lang", loc)
-                for i in range(4):
+                for i in range(5):
                     pg.click(f'[data-idea="{i}"]')
                     assert len(pg.input_value("#proposal")) > 25
                     assert pg.locator("#proposal").evaluate(
                         "e=>e===document.activeElement"
                     )
+                assert "https://paper-api.alpaca.markets" in pg.input_value("#proposal")
                 snap("ideas-" + loc)
             pg.fill("#proposal", "My custom edits")
             pg.click('[data-idea="1"]')
-            pg.click('[data-idea="3"]')
+            pg.click('[data-idea="4"]')
             assert pg.input_value("#proposal") == "My custom edits"
             pg.select_option("#lang", "zh")
             assert pg.input_value("#proposal") == "My custom edits"
@@ -173,6 +189,22 @@ def check(out):
             assert app.state.web_search.status()["provider"] == "mwmbl"
             assert pg.input_value("#proposal") == "My custom edits"
             assert not host.s.all("SELECT * FROM goals")
+            pg.goto(base + "/#connect/sample")
+            pg.wait_for_selector('#connections [data-field="id"]')
+            assert (
+                pg.locator("#connections .credentials input[type=password]").count()
+                == 2
+            )
+            pg.fill('#connections [data-field="id"]', temporary)
+            pg.fill('#connections [data-field="secret"]', temporary[::-1])
+            pg.click("#connections .apply")
+            pg.wait_for_selector("#connections", state="detached")
+            assert fields == {"id": temporary, "secret": temporary[::-1]}
+            assert temporary not in pg.content()
+            assert temporary not in pg.evaluate(
+                "JSON.stringify([sessionStorage,localStorage])"
+            )
+            assert not host.s.all("SELECT * FROM goals")
             pg.goto(base + "/#chat")
             pg.wait_for_selector('.mine:has-text("Anna")')
             pg.fill("#msg textarea", "Bearer " + "x" * 25)
@@ -184,31 +216,12 @@ def check(out):
             pg.click('dialog a[href="/welcome.html"]')
             step("board")
             button("finish")
-            pg.route(
-                "**/api/news/preview",
-                lambda route: route.fulfill(
-                    json={
-                        "date": "2026-06-01",
-                        "timezone": "UTC",
-                        "errors": {},
-                        "items": [
-                            {
-                                "title": "First read <b>only</b>",
-                                "source": "Reporter",
-                                "published_at": "2026-06-01T13:10:00+00:00",
-                                "url": "https://example.com/story",
-                            }
-                        ],
-                    }
-                ),
-            )
-            button("preview")
-            pg.wait_for_selector(".headlines a")
-            assert "<b>only</b>" in pg.inner_text(".headlines a")
-            assert pg.locator(".headlines a b").count() == 0
-            snap("headlines")
-            button("news")
-            assert "news" in pg.input_value("#text")
+            pg.goto(base + "/welcome.html#paper")
+            pg.reload()
+            step("finish")
+            assert "Alpaca" in pg.input_value("#proposal")
+            assert pg.get_attribute('[data-idea-id="paper"]', "aria-pressed") == "true"
+            assert not host.s.all("SELECT * FROM goals")
             pg.click("#skip")
             pg.wait_for_selector("#talk-open")
             pg.click("#talk-open")
@@ -239,7 +252,7 @@ def check(out):
             assert not errors, errors
             b.close()
             print(
-                "Welcome, five locales, private trial, name sharing, editable goal cards, credentials and news OK"
+                "Welcome, five locales, private trial, name sharing, editable goal cards, credentials and paper goal OK"
             )
         finally:
             server.should_exit = True

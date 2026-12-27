@@ -44,14 +44,14 @@ Mimico 可以主动在对话里留言，未读时首页对话按钮会亮起。�
 按下节设置模型服务地址和 ID。需要从控制台输入临时密钥、使用新手引导或联网搜索时，可以按需启用这些扩展。
 
 ```sh
-python -m mimico --extension integrations.welcome --extension integrations.news \
+python -m mimico --extension integrations.welcome \
   --extension integrations.search --extension integrations.connections
 ```
 
-[初次体验](docs/first-steps.md)从模型配置开始，允许跳过。猜名试玩使用隔离实例。完成后可以选一张卡片，改好第一个正式目标再提交。电商广告、模型优化、行业情报、开源运营都只是可编辑的示例文字。
+[初次体验](docs/first-steps.md)从模型配置开始，允许跳过。猜名试玩使用隔离实例。完成后可以选一张卡片，改好第一个正式目标再提交。电商广告、模型优化、行业情报、开源运营和美股模拟交易都是可编辑的目标草稿。选择卡片不安装工具，不会直接操作账户。
 
 - 「设置 → 连接服务」和对话框的钥匙按钮可以为宿主指定的模型、搜索服务或业务工具输入凭据。弹窗保存的密钥仅在当前服务进程内存中生效。首次调用服务时才会验证，服务重启后要重新填写。
-- `news` 支持按时区和标题筛选四个公开 RSS 源。`web_search` 可选免密钥的 Mwmbl、自托管 SearXNG 或自备密钥的 Brave Search 和 Tavily。默认不向公开搜索服务发送查询。启用前请阅读[用途、许可和隐私限制](docs/first-steps.md#联网搜索与凭据)。
+- `web_search` 可选免密钥的 Mwmbl、自托管 SearXNG 或自备密钥的 Brave Search 和 Tavily。默认不向公开搜索服务发送查询。启用前请阅读[用途、许可和隐私限制](docs/first-steps.md#联网搜索与凭据)。
 
 普通 `python -m mimico` 不加载上述扩展。
 

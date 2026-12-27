@@ -118,3 +118,46 @@ class Connections(unittest.TestCase):
         )
         self.assertEqual(cross.status_code, 403)
         self.assertFalse(self.status()["connected"])
+
+    def test_host_owned_credentials(self):
+        state = {}
+
+        def configure(fields):
+            if fields.get("id") == "error":
+                raise RuntimeError(self.secret)
+            state.clear()
+            state.update(fields)
+
+        connections.add_service(
+            self.client.app,
+            "sample",
+            label="Example",
+            host="https://api.example",
+            fields={"id": "User ID", "secret": "Token"},
+            configure=configure,
+            connected=lambda: bool(state),
+        )
+        provider = "service/sample"
+        self.assertFalse(self.status()["services"][0]["active"])
+        values = {"id": "owner", "secret": self.secret}
+        for invalid in (
+            {"id": "owner"},
+            [],
+            {},
+            dict(values, host="new"),
+            dict(values, secret=""),
+            dict(values, id="error"),
+        ):
+            self.save(400, provider=provider, fields=invalid)
+        self.save(400, provider="service/unknown", fields=values)
+        self.save(400, provider="model", fields=values)
+        self.save(400, provider=provider, fields=values, clear=True)
+        self.save(400, provider=provider, key=self.secret)
+        self.assertFalse(state)
+        self.save(provider=provider, fields=values)
+        self.assertEqual(state, values)
+        self.assertTrue(self.status()["services"][0]["active"])
+        self.assertNotIn(self.secret, self.client.get("/api/state").text)
+        self.assertNotIn(self.secret, str(self.engine.s.all("SELECT * FROM events")))
+        self.save(provider=provider, clear=True)
+        self.assertFalse(state)
