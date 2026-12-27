@@ -482,3 +482,23 @@ body[data-page="board"] #view:has(#dashboard) {
     font-size: 16px;
   }
 }
+#island-chat .goal-ideas:not([hidden]) + #intention textarea {
+  height: clamp(94px, 20dvh, 146px);
+}
+#island-chat .goal-ideas[hidden],
+#island-chat #transcript[hidden] {
+  display: none;
+}
+@media (max-width: 400px) {
+  #island-chat .actions {
+    gap: 1px;
+  }
+  #island-chat .speaker {
+    gap: 4px;
+    font-size: 14px;
+  }
+  #island-chat .actions button,
+  #island-chat .actions a {
+    padding: 7px;
+  }
+}

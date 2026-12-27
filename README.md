@@ -39,15 +39,21 @@ Mimico 可以主动在对话里留言，未读时首页对话按钮会亮起。�
 
 示例库还包含模拟科技号和股债收益回放。每个示例都是独立目录，数据仅保存在本地。运行示例流程执行可编辑的预置程序。点击「作为目标」则由主脑自己决策，需要下方的模型配置。启动时去掉 `--examples` 可从空白实例开始，已安装的版本会保留。
 
-## 初次体验与公开新闻源
+## 初次体验、联网搜索与连接服务
 
-按下节配置模型后，可以在启动时选择两个独立的扩展。
+按下节设置模型服务地址和 ID。需要从控制台输入临时密钥、使用新手引导或联网搜索时，可以按需启用这些扩展。
 
 ```sh
-python -m mimico --extension integrations.welcome --extension integrations.news
+python -m mimico --extension integrations.welcome --extension integrations.news \
+  --extension integrations.search --extension integrations.connections
 ```
 
-[初次体验](docs/first-steps.md)从模型配置开始，允许跳过。试玩使用与日常主脑隔离的临时实例，用户可以在提交前编辑目标。新闻工具只能读取四个固定的公开 RSS 源，支持按时区和标题关键词筛选。两项扩展均由宿主选择，普通 `python -m mimico` 不加载它们。
+[初次体验](docs/first-steps.md)从模型配置开始，允许跳过。猜名试玩使用隔离实例。完成后可以选一张卡片，改好第一个正式目标再提交。电商广告、模型优化、行业情报、开源运营都只是可编辑的示例文字。
+
+- 「设置 → 连接服务」和对话框的钥匙按钮可以为宿主指定的模型、搜索服务或业务工具输入凭据。弹窗保存的密钥仅在当前服务进程内存中生效。首次调用服务时才会验证，服务重启后要重新填写。
+- `news` 支持按时区和标题筛选四个公开 RSS 源。`web_search` 可选免密钥的 Mwmbl、自托管 SearXNG 或自备密钥的 Brave Search 和 Tavily。默认不向公开搜索服务发送查询。启用前请阅读[用途、许可和隐私限制](docs/first-steps.md#联网搜索与凭据)。
+
+普通 `python -m mimico` 不加载上述扩展。
 
 ## 接入模型
 

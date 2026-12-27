@@ -1,3 +1,10 @@
+import { goalIdeas, ideaCards, bindIdeas } from "./goal-ideas.js";
+import {
+  connectionTitle,
+  guardMessages,
+  looksSensitive,
+  openConnections,
+} from "./connections.js";
 import { lang, locale, t, languages, preference } from "./i18n.js";
 import { exampleText, localizedExampleHtml } from "./example-locales.js";
 import { stories, stepText, stepName, systemText, wakeText } from "./story.js";
@@ -5,6 +12,7 @@ import { islandDirectory, islandMarkers, locations } from "./world.js";
 const $ = (q) => document.querySelector(q),
   dlg = $("dialog");
 const paths = {
+  key: "M13 11a5 5 0 1 1 2 2L7 21H3v-4l2-2h3v-3h3zM17 7h.1",
   language:
     "M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20Z",
   activity: "M3 12a9 9 0 1 1 9 9M3 5v7h6M12 7v5l4 2",
@@ -421,6 +429,11 @@ function recent() {
         : ""))
   );
 }
+const firstGoal = () => !state.goals.some((g) => g.author === "human");
+const connectionsButton = () =>
+  state.connections
+    ? `<button type="button" data-cmd="connections" class="ghost" aria-label="${connectionTitle(lang)}" title="${connectionTitle(lang)}">${ic("key", 18)}</button>`
+    : "";
 function home() {
   return `<section class="hero" data-mode="${root.status}">
   ${artwork()}
@@ -428,8 +441,9 @@ function home() {
   <button id="talk-open" data-cmd="talk" aria-expanded="false" aria-controls="island-chat">${ic("chat", 22)}<span></span></button>
   <section id="island-chat" class="panel" aria-label="${t("对话")}" hidden>
     <div class="between"><div class="speaker"><img src="art/avatar.svg" alt="">Mimico <span id="chat-status"></span></div>
-    <div class="actions"><a class="ghost" href="#chat" aria-label="${t("完整对话")}" title="${t("完整对话")}">${ic("goto", 18)}</a>${btn(t("关闭"), "talk", "ghost", "x")}</div></div>
+    <div class="actions">${connectionsButton()}<a class="ghost" href="#chat" aria-label="${t("完整对话")}" title="${t("完整对话")}">${ic("goto", 18)}</a>${btn(t("关闭"), "talk", "ghost", "x")}</div></div>
     <div id="transcript" class="list" role="log"></div>
+    ${firstGoal() ? ideaCards(lang) : ""}
     <form id="intention">
       <textarea required id="direction" maxlength="16000" rows="2"></textarea>
       <div class="between"><div class="composer-modes">${btn(t("对话"), "compose:chat", "tiny", "chat")}${btn(t("新建目标"), "compose:goal", "tiny", "goals")}</div>
@@ -510,6 +524,12 @@ function updateHome() {
     expr.dataset.event = String(live?.id);
     showExpression(expr, live);
   }
+  const cards = $("#island-chat .goal-ideas");
+  if (cards) {
+    cards.hidden = composing !== "goal" || !firstGoal();
+    $("#transcript").hidden = !cards.hidden;
+  }
+  $("#island-chat .model-note").hidden = !!state.model;
   const log = $("#transcript");
   const bottom = log.scrollHeight - log.scrollTop - log.clientHeight < 36;
   const content = history(chatRows(), "root", true);
@@ -528,6 +548,7 @@ function mode(value) {
   drafts[composing] = field.value;
   composing = value;
   field.value = drafts[composing];
+  updateHome();
   field.maxLength = composing === "chat" ? 16000 : 3000;
   field.placeholder =
     composing === "chat"
@@ -578,6 +599,7 @@ function bindHome() {
     field = $("#direction");
   field.value = drafts[composing];
   mode(composing);
+  if ($("#island-chat .goal-ideas")) bindIdeas($("#island-chat"), field, lang);
   field.oninput = () => (drafts[composing] = field.value);
   field.onkeydown = (e) => {
     if (
@@ -1020,7 +1042,7 @@ function chat() {
     tabs(personOptions(), chatAgent, "chat") +
     `<div id="talk" class="list">${history(chatRows())}</div>
  <form id="msg" class="bottom"><textarea name="text" placeholder="${t("告诉 Mimico 你的观察、问题或建议…")}" required></textarea>
- <div class="between">${badge(agent(chatAgent)?.status || "idle")}<button class="primary">${ic("feedback")}${t("发送")}</button></div></form>`
+ <div class="between">${badge(agent(chatAgent)?.status || "idle")}${connectionsButton()}<button class="primary">${ic("feedback")}${t("发送")}</button></div></form>`
   );
 }
 
@@ -1039,6 +1061,7 @@ function settings() {
       [t("模型"), state.model || t("未配置")],
       [t("运行状态"), statusNow()],
     ])}
+ ${state.connections ? `<div class="row">${btn(connectionTitle(lang), "connections", "tiny", "key")}</div>` : ""}
  ${startLink()}<details class="fold"><summary>${t("模型接入说明")}</summary>
  <p class="pad sub">${t("在服务器上设置 MIMICO_MODEL、OPENAI_BASE_URL、OPENAI_API_KEY，或用 MIMICO_GGUF 指定本地 Qwen3 文件。修改后重启服务即可生效。")}</p></details>
  <div class="row">${btn(t("连接外部设备"), "devices", "tiny", "device")}</div></div>
@@ -1415,6 +1438,10 @@ async function execute(cmd) {
   const [k, id, extra] = cmd.split(":"),
     i = Number(id),
     a = agent(id || "root");
+  if (k === "connections")
+    return openConnections(lang, () => refresh(), {
+      initial: state.model ? "" : "model",
+    });
   if (k === "language") return languageMenu();
   if (k === "locale" && Object.hasOwn(languages, id)) {
     if (id === lang) return close();
@@ -1422,7 +1449,12 @@ async function execute(cmd) {
       if (route === "home" && (openChat || drafts.chat || drafts.goal)) {
         sessionStorage.setItem(
           pendingDraft,
-          JSON.stringify({ ...drafts, open: openChat, mode: composing }),
+          JSON.stringify({
+            chat: looksSensitive(drafts.chat) ? "" : drafts.chat,
+            goal: looksSensitive(drafts.goal) ? "" : drafts.goal,
+            open: openChat,
+            mode: composing,
+          }),
         );
       }
       localStorage.setItem(preference, id);
@@ -1549,15 +1581,19 @@ async function execute(cmd) {
   }
   if (k === "goal") {
     const spec = state.examples.find((x) => x.id === id);
-    return form(
+    const suggest = !spec && firstGoal();
+    form(
       t("新建目标"),
-      field(
-        "text",
-        t("希望 Mimico 做什么？"),
-        spec?.goal,
-        t("描述你的长期目标或想探索的问题…"),
-        true,
-      ) +
+      (suggest
+        ? `<small>${goalIdeas[lang].hint}</small>${ideaCards(lang)}`
+        : "") +
+        field(
+          "text",
+          t("希望 Mimico 做什么？"),
+          spec?.goal,
+          t("描述你的长期目标或想探索的问题…"),
+          true,
+        ) +
         `<small>${spec && !assets.some((j) => j.name === id) ? t("提交后将自动安装对应的模拟看板。") : root.status === "paused" ? t("主脑已暂停，目标将保留至继续运行。") : t("目标将添加到主脑，并触发一次唤醒。")}</small>`,
       t("添加目标"),
       async (d) => {
@@ -1567,6 +1603,8 @@ async function execute(cmd) {
         location.hash = "goals";
       },
     );
+    if (suggest) bindIdeas($("#editor"), $("#editor textarea"), lang);
+    return;
   }
   if (k === "goalitem") {
     const g = state.goals.find((g) => g.id === i);
@@ -1783,6 +1821,7 @@ async function execute(cmd) {
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-cmd]");
+  if (e.target.closest("#connections")) return;
   if (e.target.closest("a") && dlg.open) close();
   if (
     player &&
@@ -1800,6 +1839,7 @@ document.addEventListener("click", (e) => {
     .finally(() => (b.disabled = false));
 });
 document.addEventListener("keydown", (e) => {
+  if ($("#connections")) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !dlg.open) {
     e.preventDefault();
     menu();
@@ -1811,6 +1851,11 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.matches('[role="button"]'))
     e.target.click();
 });
+guardMessages(
+  () => lang,
+  () => state?.connections,
+  () => refresh(),
+);
 document.documentElement.lang = locale;
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {

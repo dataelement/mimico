@@ -17,6 +17,7 @@ class ChatModel:
         max_tokens=40000,
         options=None,
         transport=None,
+        trust_env=False,
         modalities=("image",),
         preserve_provider_message=False,
     ):
@@ -47,6 +48,7 @@ class ChatModel:
         ):
             raise ValueError("Use HTTPS except for loopback testing")
         self.timeout, self.transport = timeout, transport
+        self.trust_env = trust_env
         self.options = dict(options or {})
         if self.options.keys() & {"model", "tools", "messages", "max_tokens", "stream"}:
             raise ValueError("Reserved request options")
@@ -63,7 +65,7 @@ class ChatModel:
             **self.options,
         )
         with httpx.Client(
-            timeout=self.timeout, transport=self.transport, trust_env=False
+            timeout=self.timeout, transport=self.transport, trust_env=self.trust_env
         ) as client:
             response = client.post(
                 self.base + "/chat/completions",

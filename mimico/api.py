@@ -98,6 +98,7 @@ def create(home=None, model=None, *, extensions=()):
         return dict(
             time=now,
             start_page=getattr(app.state, "start_page", None),
+            connections=getattr(app.state, "connections", False),
             contact=latest("contact", now),
             expression=latest("expression", now),
             model=getattr(engine.model, "model", None),

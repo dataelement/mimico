@@ -1,0 +1,102 @@
+.goal-ideas {
+  container: ideas / inline-size;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  flex: none;
+}
+.goal-ideas[hidden] {
+  display: none;
+}
+.goal-ideas > button[data-idea] {
+  --ink: #ffad69;
+  --light: #ff9d4914;
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 68px;
+  margin: 0;
+  gap: 10px;
+  padding: 11px 13px;
+  align-items: center;
+  justify-content: flex-start;
+  white-space: normal;
+  text-align: left;
+  color: #f5f1ff;
+  background:
+    radial-gradient(ellipse at 10% 0%, var(--light), transparent 80%),
+    linear-gradient(140deg, #2e2447, #201934);
+  border: 1px solid #9b89c747;
+  border-radius: 13px;
+  box-shadow: inset 0 1px #ffffff0b;
+  font: inherit;
+  font-size: clamp(13px, 3cqi, 14px);
+  font-weight: 600;
+  line-height: 1.33;
+  cursor: pointer;
+  transition:
+    box-shadow 140ms,
+    border-color 140ms;
+}
+.goal-ideas > button[data-idea="1"] {
+  --ink: #bf9bff;
+  --light: #b37bff21;
+}
+.goal-ideas > button[data-idea="2"] {
+  --ink: #74ddff;
+  --light: #59caff18;
+}
+.goal-ideas > button[data-idea="3"] {
+  --ink: #abf784;
+  --light: #8df28113;
+}
+.goal-ideas > button[data-idea] > svg {
+  display: block;
+  color: var(--ink);
+  width: 32px;
+  height: 32px;
+  flex: none;
+  filter: drop-shadow(0 3px 0 #0f0a2259);
+}
+.goal-ideas > button[data-idea] > span {
+  min-width: 0;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.goal-ideas > button[data-idea]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .goal-ideas > button[data-idea]:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+}
+.goal-ideas > button[data-idea][aria-pressed="true"] {
+  border-color: var(--ink);
+  box-shadow:
+    inset 0 0 0 1px var(--ink),
+    inset 0 0 22px var(--light);
+}
+.goal-ideas > button[data-idea][aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  right: 7px;
+  top: 7px;
+  width: 4px;
+  height: 4px;
+  background: var(--ink);
+  box-shadow: 0 0 6px var(--ink);
+}
+@container ideas (max-width: 359px) {
+  .goal-ideas > button[data-idea] {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    gap: 6px;
+    padding: 9px 6px;
+  }
+}

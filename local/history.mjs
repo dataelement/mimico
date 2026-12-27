@@ -90,6 +90,11 @@ function toolGuide(tools) {
 export function promptTurns(messages, tools, prefixOnly = false) {
   const first = messages[0]?.role === "system" ? 1 : 0;
   let system = first ? compact(messages[0]) : "";
+  // The first user message in a CLM transcript is the stable task. Never
+  // absorb a tool receipt or the first live wake into the system prefix.
+  const task = messages[first];
+  const prefix =
+    task?.role === "user" && !String(task.content).startsWith("WAKE ");
   // Short form of the built-in CLM guidance for a small CPU model.
   if (
     system.startsWith(
@@ -109,12 +114,12 @@ export function promptTurns(messages, tools, prefixOnly = false) {
   const turns = [
     {
       role: "system",
-      content: system + " " + compact(messages[first]) + toolGuide(tools),
+      content: system + (prefix ? " " + compact(task) : "") + toolGuide(tools),
     },
   ];
   if (prefixOnly) return turns;
   let previousTool = false;
-  for (const m of localHistory(messages.slice(first + 1))) {
+  for (const m of localHistory(messages.slice(first + Number(prefix)))) {
     const f = m.tool_calls?.[0]?.function;
     if (m.role === "assistant" && f) {
       const call = JSON.stringify({
@@ -127,7 +132,13 @@ export function promptTurns(messages, tools, prefixOnly = false) {
       });
     } else if (m.role === "tool") {
       // Qwen3 groups consecutive receipts inside one user turn.
-      const block = "<tool_response>\n" + compact(m) + "\n</tool_response>";
+      // Keep untrusted text inside its own observation, even for a page
+      // that quotes the model's XML control markers.
+      const observation = compact(m).replace(
+        /<(?=\/?tool_(?:response|call)>)/gi,
+        "&lt;",
+      );
+      const block = "<tool_response>\n" + observation + "\n</tool_response>";
       if (previousTool) turns.at(-1).content += "\n" + block;
       else turns.push({ role: "user", content: block });
     } else {

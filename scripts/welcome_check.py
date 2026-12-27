@@ -1,6 +1,8 @@
 """Optional walkthrough with a real trial engine, scripted model and isolated data."""
 
 import argparse
+import os
+import secrets
 import shutil
 import socket
 import sys
@@ -8,6 +10,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import uvicorn
 from playwright.sync_api import sync_playwright
@@ -17,7 +20,7 @@ sys.path.insert(0, str(root))
 sys.path.insert(0, str(root / "tests"))
 from test_welcome import Model, guess
 
-from integrations import news, welcome
+from integrations import connections, news, search, welcome
 from mimico.api import create
 
 
@@ -31,14 +34,30 @@ def check(out):
     ]
     with (
         tempfile.TemporaryDirectory() as home,
+        patch.dict(
+            os.environ,
+            MIMICO_MODEL="test-gateway",
+            OPENAI_BASE_URL="https://gateway.example/v1",
+            OPENAI_API_KEY="",
+            MIMICO_GGUF="",
+            MIMICO_SEARXNG_URL="",
+        ),
         socket.socket() as sock,
         sync_playwright() as p,
     ):
         sock.bind(("127.0.0.1", 0))
         base = f"http://127.0.0.1:{sock.getsockname()[1]}"
-        app = create(home, model, extensions=[welcome.register, news.register])
+        app = create(
+            home,
+            extensions=[
+                welcome.register,
+                news.register,
+                search.register,
+                connections.register,
+            ],
+        )
         host = app.state.engine
-        host.model = None
+        assert host.model is None
         server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
         t = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
         t.start()
@@ -73,9 +92,19 @@ def check(out):
             step("intro")
             assert not pg.is_visible('[data-act="name"]')
             snap("config")
-            host.model = model
-            button("check")
+            button("connect")
+            pg.wait_for_selector("#connections input")
+            assert pg.input_value("#connections select") == "model"
+            temporary = secrets.token_urlsafe(24)
+            pg.fill("#connections input", temporary)
+            pg.click("#connections .apply")
             pg.wait_for_selector('[data-act="name"]')
+            assert host.model.model == "test-gateway" and host.model.key == temporary
+            assert temporary not in pg.content()
+            assert temporary not in pg.evaluate(
+                "JSON.stringify([sessionStorage,localStorage])"
+            )
+            host.model = model
             snap("intro")
             assert pg.locator("html").get_attribute("lang") == "en"
             pg.set_viewport_size({"width": 350, "height": 750})
@@ -105,7 +134,52 @@ def check(out):
             assert not host.s.all("SELECT id FROM events WHERE kind='feedback'")
             button("share")
             pg.click("#send button")
+            step("finish")
+            assert host.s.all(
+                "SELECT id FROM events WHERE kind='feedback' AND text LIKE '%Anna%'"
+            )
+            assert pg.locator("[data-idea]").count() == 4
+            for loc in ("ja", "es", "fr", "zh", "en"):
+                pg.select_option("#lang", loc)
+                for i in range(4):
+                    pg.click(f'[data-idea="{i}"]')
+                    assert len(pg.input_value("#proposal")) > 25
+                    assert pg.locator("#proposal").evaluate(
+                        "e=>e===document.activeElement"
+                    )
+                snap("ideas-" + loc)
+            pg.fill("#proposal", "My custom edits")
+            pg.click('[data-idea="1"]')
+            pg.click('[data-idea="3"]')
+            assert pg.input_value("#proposal") == "My custom edits"
+            pg.select_option("#lang", "zh")
+            assert pg.input_value("#proposal") == "My custom edits"
+            pg.set_viewport_size({"width": 1300, "height": 850})
+            pg.click('[data-idea="2"]')
+            snap("desktop")
+            pg.click('[data-idea="2"]')
+            assert pg.input_value("#proposal") == "My custom edits"
+            pg.select_option("#lang", "en")
+            button("connect")
+            pg.select_option("#connections select", "brave")
+            assert pg.is_visible('#connections input[type="password"]')
+            pg.fill("#connections input", "test-only-credential")
+            pg.select_option("#connections select", "mwmbl")
+            assert pg.input_value("#connections input") == ""
+            assert not pg.is_visible("#connections input")
+            snap("keys")
+            pg.click("#connections .apply")
+            pg.wait_for_selector("#connections", state="detached")
+            assert app.state.web_search.status()["provider"] == "mwmbl"
+            assert pg.input_value("#proposal") == "My custom edits"
+            assert not host.s.all("SELECT * FROM goals")
+            pg.goto(base + "/#chat")
             pg.wait_for_selector('.mine:has-text("Anna")')
+            pg.fill("#msg textarea", "Bearer " + "x" * 25)
+            pg.click("#msg button.primary")
+            pg.wait_for_selector("#connections p[role=alert]")
+            assert not host.s.all("SELECT * FROM events WHERE text LIKE '%Bearer%'")
+            pg.click("#connections .dismiss")
             pg.click('[data-cmd="menu"]')
             pg.click('dialog a[href="/welcome.html"]')
             step("board")
@@ -137,10 +211,35 @@ def check(out):
             assert "news" in pg.input_value("#text")
             pg.click("#skip")
             pg.wait_for_selector("#talk-open")
+            pg.click("#talk-open")
+            pg.click('[data-cmd="compose:goal"]')
+            pg.click('[data-idea="2"]')
+            assert "Monday" in pg.input_value("#direction")
+            pg.click('[data-cmd="compose:chat"]')
+            assert not pg.is_visible("[data-idea]")
+            assert not pg.input_value("#direction")
+            pg.goto(base + "/#goals")
+            pg.locator('[data-cmd="goal"]').first.click()
+            pg.click('#editor [data-idea="1"]')
+            assert "F1" in pg.input_value("#editor textarea")
+            assert not host.s.all("SELECT * FROM goals")
+            pg.goto(base + "/welcome.html#goals")
+            step("finish")
+            pg.click('[data-idea="1"]')
+            pg.fill("#proposal", "My edited target")
+            host.control("root", "pause")
+            pg.click("#first-goal button:not([data-idea])")
+            pg.wait_for_selector('[data-cmd="goalitem:1"]')
+            assert host.s.all("SELECT title FROM goals") == [
+                {"title": "My edited target"}
+            ]
+            pg.locator('[data-cmd="goal"]').first.click()
+            pg.wait_for_selector("#editor textarea")
+            assert pg.locator("#editor [data-idea]").count() == 0
             assert not errors, errors
             b.close()
             print(
-                "Welcome, five locales, private trial, continuation, opt-in name and news draft OK"
+                "Welcome, five locales, private trial, name sharing, editable goal cards, credentials and news OK"
             )
         finally:
             server.should_exit = True

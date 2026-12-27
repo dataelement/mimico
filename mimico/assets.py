@@ -27,6 +27,7 @@ class Assets:
         self.base = self.s.home / "assets"
         self.base.mkdir(exist_ok=True)
         self.external = {}
+        self.bearer_tokens = {}  # Host-only overrides, scoped to each configured tool.
         config = self.s.home / "environment.json"
         if config.exists():
             for spec in json.loads(config.read_text()):
@@ -164,10 +165,15 @@ class Assets:
                     raise ValueError("环境 API 需要 HTTPS")
                 headers = {}
                 if spec.get("token_env"):
-                    headers["Authorization"] = "Bearer " + os.environ[spec["token_env"]]
+                    token = self.bearer_tokens.get(name) or os.getenv(spec["token_env"])
+                    if not token:
+                        raise ValueError("Missing credential for " + name)
+                    headers["Authorization"] = "Bearer " + token
                 with httpx.Client(trust_env=False, timeout=20) as c:
                     response = c.post(url, headers=headers, json=payload)
                     response.raise_for_status()
+                    if spec.get("token_env") and token in response.text:
+                        raise ValueError("External service echoed a credential")
                     return response.json()
             rec = self.live(name)
             self.allow(actor, rec)
@@ -177,8 +183,6 @@ class Assets:
         self, actor, name, title, description, code, kind="tool", html="", probe=None
     ):
         valid(name)
-        if name in self.external or kind not in ("runtime", "tool", "app"):
-            raise ValueError("名称被环境占用或类型无效")
         if (
             kind == "runtime"
             and name != "runtime-" + actor
@@ -193,6 +197,8 @@ class Assets:
         ):
             raise ValueError("请检查源代码、页面和长度")
         with self.locks[name]:
+            if name in self.external or kind not in ("runtime", "tool", "app"):
+                raise ValueError("名称被环境占用或类型无效")
             prev = self.s.all(
                 "SELECT * FROM versions WHERE name=? ORDER BY id DESC LIMIT 1", name
             )

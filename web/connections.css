@@ -1,0 +1,95 @@
+#connections {
+  color: #f7f5ff;
+  width: min(92vw, 430px);
+  border-radius: 22px;
+  border: 1px solid #927cc164;
+  background: linear-gradient(145deg, #271f3a, #141023);
+  padding: 22px;
+  box-shadow: 0 20px 90px #080416aa;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+#connections::backdrop {
+  background: #080517a0;
+  backdrop-filter: blur(5px);
+}
+#connections [hidden],
+#connections :empty:not(input) {
+  display: none;
+}
+#connections form {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#connections form > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#connections strong {
+  font-size: 20px;
+  letter-spacing: -0.04em;
+}
+#connections small,
+#connections p {
+  font-size: 14px;
+  margin: 0;
+  color: #cdc5e0;
+  overflow-wrap: anywhere;
+}
+#connections [role="alert"] {
+  color: #ffbf99;
+}
+#connections a {
+  color: #c4fc62;
+  text-decoration: underline;
+}
+#connections input,
+#connections select {
+  background: #130e20;
+  border: 1px solid #957ecb63;
+  padding: 11px;
+  color: inherit;
+  font: inherit;
+  margin: 0;
+  width: 100%;
+  border-radius: 12px;
+  text-align: left;
+  letter-spacing: 0;
+  min-width: 0;
+}
+#connections input {
+  margin-top: 6px;
+  font-size: 16px;
+}
+#connections button {
+  margin: 0;
+  background: transparent;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 600;
+  color: #ddd7f8;
+  border-radius: 12px;
+  min-height: 38px;
+  width: auto;
+  cursor: pointer;
+  white-space: normal;
+}
+#connections button.apply {
+  background: var(--lime);
+  color: #191524;
+  margin-left: auto;
+  padding-inline: 20px;
+}
+#connections button.dismiss {
+  padding: 0 9px;
+  border: 0;
+  font-size: 23px;
+}
+#connections button:hover {
+  filter: brightness(1.15);
+  box-shadow: inset 0 0 0 1px #cfb3ff88;
+}

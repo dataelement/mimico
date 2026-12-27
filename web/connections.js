@@ -1,0 +1,261 @@
+// Only the human console opens this dialog. Destinations come from the host.
+const strings = {
+  title: ["Connections", "连接服务", "接続設定", "Conexiones", "Connexions"],
+  empty: [
+    "No services available. Set the service address on the host first.",
+    "尚无可配置的服务，请先在宿主设置服务地址。",
+    "サービスがありません。ホスト側で接続先を設定してください。",
+    "No hay servicios. Configura la dirección en el servidor.",
+    "Aucun service. Configurez une adresse sur le serveur.",
+  ],
+  pick: [
+    "Select a service",
+    "选择服务",
+    "サービスを選択",
+    "Elige un servicio",
+    "Choisissez un service",
+  ],
+  model: ["Model", "模型", "モデル", "Modelo", "Modèle"],
+  search: [
+    "Web search",
+    "联网搜索",
+    "ウェブ検索",
+    "Búsqueda web",
+    "Recherche web",
+  ],
+  off: [
+    "Turn off search",
+    "关闭搜索",
+    "検索をオフにする",
+    "Desactivar búsqueda",
+    "Désactiver la recherche",
+  ],
+  active: ["Configured", "已配置", "設定済み", "Configurado", "Configuré"],
+  key: [
+    "API key or token",
+    "API 密钥或令牌",
+    "API キーまたはトークン",
+    "Clave de API o token",
+    "Clé API ou jeton",
+  ],
+  none: ["No key needed", "无需密钥", "キー不要", "Sin clave", "Sans clé"],
+  info: [
+    "Keys stay in server memory until restart and are used only with the chosen service. Your first request tests the connection.",
+    "密钥只在服务端内存中保留至重启，仅用于所选服务。首次请求时验证连接。",
+    "キーは再起動までサーバーのメモリに保持され、選択したサービスでのみ使われます。最初のリクエストで接続を確認します。",
+    "Las claves se guardan en la memoria del servidor hasta que se reinicie. Solo se usan con el servicio elegido. La primera solicitud comprueba la conexión.",
+    "Clés gardées en mémoire jusqu’au redémarrage du serveur, uniquement pour le service choisi. La première requête teste la connexion.",
+  ],
+  query: [
+    "Queries go to this provider. Changing providers clears the previous search key.",
+    "搜索词会发给所选服务商，切换会清除原来的搜索密钥。",
+    "検索語はこのサービスに送信されます。切り替えると以前の検索キーは消去されます。",
+    "El proveedor recibirá las consultas. Cambiarlo borra la clave anterior.",
+    "Le service reçoit les recherches. Tout changement efface la clé précédente.",
+  ],
+  terms: [
+    "Low-volume, noncommercial use only. Limited coverage. See terms.",
+    "仅供低频、非商业使用，覆盖有限。查看条款。",
+    "低頻度・非商用限定。検索範囲に限りがあります。利用規約",
+    "Solo para uso ocasional y no comercial. Cobertura limitada. Condiciones",
+    "Usage occasionnel non commercial. Couverture limitée. Conditions",
+  ],
+  warn: [
+    "Possible secret detected. Nothing sent. Remove it from your message and enter it separately for a trusted service.",
+    "检测到疑似密钥，已拦截发送。请从消息中删除，选择可信服务后单独输入。",
+    "秘密情報の可能性があるため送信を止めました。メッセージから削除し、信頼できるサービスに別途入力してください。",
+    "Posible secreto. No se envió. Bórralo del mensaje e introdúcelo por separado en un servicio de confianza.",
+    "Secret possible. Envoi bloqué. Retirez-le du message et saisissez-le à part pour un service de confiance.",
+  ],
+  save: ["Apply", "应用", "適用", "Aplicar", "Appliquer"],
+  clear: [
+    "Remove key",
+    "移除密钥",
+    "キーを削除",
+    "Borrar clave",
+    "Supprimer la clé",
+  ],
+  close: ["Close", "关闭", "閉じる", "Cerrar", "Fermer"],
+  error: [
+    "Unable to save. Check the service and key.",
+    "保存失败，请检查服务和密钥。",
+    "保存できません。サービスとキーをご確認ください。",
+    "No se pudo guardar. Revisa el servicio y la clave.",
+    "Échec de l’enregistrement. Vérifiez le service et la clé.",
+  ],
+};
+function label(language, name) {
+  return strings[name][["en", "zh", "ja", "es", "fr"].indexOf(language)];
+}
+export const connectionTitle = (language) => label(language, "title");
+export function looksSensitive(text) {
+  return /(?:\b(?:sk-|tvly-|gh[pousr]_|github_pat_|xox[baprs]-)[\w-]{14,}|\bBearer\s+[a-z\d._~+\/=-]{10,}|\beyJ[\w-]{8,}\.[\w-]{6,}\.[\w-]{6,}|(?:api[_ -]?key|access[_ -]?token|token|client[_ -]?secret|password|密钥|令牌|密码)["']?\s*[:=：]\s*["']?[a-z\d._~+\/=-]{8,}|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----)/i.test(
+    text,
+  );
+}
+
+export function guardMessages(language, enabled, refresh) {
+  // Stop common accidental pastes before draft storage or a network request.
+  function prevent(event) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    openConnections(language(), refresh, { warn: true, enabled: enabled() });
+  }
+  const selector = "textarea:not(.code), #board-note input:not([type=hidden])";
+  document.addEventListener(
+    "paste",
+    (event) => {
+      if (
+        event.target.matches(selector) &&
+        looksSensitive(event.clipboardData?.getData("text/plain") || "")
+      )
+        prevent(event);
+    },
+    true,
+  );
+  document.addEventListener(
+    "submit",
+    (event) => {
+      if (
+        [...event.target.querySelectorAll(selector)].some((field) =>
+          looksSensitive(field.value),
+        )
+      )
+        prevent(event);
+    },
+    true,
+  );
+}
+
+export async function openConnections(
+  language,
+  refresh,
+  { warn = false, enabled = true, initial = "" } = {},
+) {
+  if (document.querySelector("#connections")) return;
+  const tr = (name) => label(language, name);
+  const d = document.createElement("dialog");
+  d.id = "connections";
+  d.setAttribute("aria-label", tr("title"));
+  d.innerHTML = `<form autocomplete="off">
+    <div><strong>${tr("title")}</strong><button type="button" aria-label="${tr("close")}" class="dismiss">×</button></div>
+    ${warn ? `<p role="alert">${tr("warn")}</p>` : ""}
+    <select required hidden aria-label="${tr("pick")}"></select>
+    <small class="target"></small>
+    <label hidden>${tr("key")}<input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192"></label>
+    <small class="privacy">${enabled ? tr("info") : ""}</small>
+    <p hidden class="terms">${tr("query")} <a hidden href="https://mwmbl.org/terms" target="_blank" rel="noreferrer">${tr("terms")}</a></p>
+    <small role="alert"></small>
+    <div><button type="button" class="remove" hidden>${tr("clear")}</button><button class="apply" hidden>${tr("save")}</button></div>
+  </form>`;
+  const el = (s) => d.querySelector(s);
+  const select = el("select"),
+    input = el("input"),
+    save = el(".apply"),
+    clear = el(".remove"),
+    error = el("small[role=alert]");
+  document.body.append(d);
+  d.onclose = () => {
+    input.value = "";
+    d.remove();
+  };
+  el(".dismiss").onclick = () => d.close();
+  d.showModal();
+  if (!enabled) return;
+  const send = async (body) => {
+    const r = await fetch("/api/connections", {
+      method: body ? "POST" : "GET",
+      headers: { "X-Mimico": "console", "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!r.ok) throw Error();
+    return r.json();
+  };
+  let data;
+  try {
+    data = await send();
+  } catch {
+    error.textContent = tr("error");
+    return;
+  }
+  if (!d.open) return;
+  const choices = [];
+  if (data.model)
+    choices.push({
+      id: "model",
+      name: tr("model") + " · " + data.model.id,
+      host: data.model.base,
+      requires_key: true,
+      active: data.connected,
+    });
+  for (const item of data.tools)
+    choices.push({
+      id: "tool/" + item.id,
+      name: item.id,
+      host: item.host,
+      requires_key: true,
+      active: item.connected,
+    });
+  if (data.search) {
+    for (const p of data.search.providers.filter((p) => p.available))
+      choices.push({
+        ...p,
+        name: tr("search") + " · " + p.name,
+        search: true,
+        active: p.id === data.search.provider,
+      });
+    if (data.search.enabled) choices.push({ id: "off", name: tr("off") });
+  }
+  if (!choices.length) {
+    el(".privacy").textContent = tr("empty");
+    return;
+  }
+  select.hidden = false;
+  select.add(new Option(tr("pick"), ""));
+  for (const choice of choices)
+    select.add(
+      new Option(
+        choice.name + (choice.active ? " · " + tr("active") : ""),
+        choice.id,
+      ),
+    );
+  function change() {
+    const item = choices.find((c) => c.id === select.value);
+    error.textContent = input.value = "";
+    el(".target").textContent =
+      item?.host || (item?.search && !item.requires_key ? tr("none") : "");
+    input.required = !!item?.requires_key;
+    el("label").hidden = !input.required;
+    el(".terms").hidden = !item?.search;
+    el(".terms a").hidden = item?.id !== "mwmbl";
+    clear.hidden = !(item?.active && !item.search);
+    save.hidden = !item;
+    if (input.required) input.focus();
+  }
+  select.value = choices.some((c) => c.id === initial) ? initial : "";
+  select.onchange = change;
+  change();
+  async function apply(remove) {
+    if (save.disabled || !select.value) return;
+    save.disabled = clear.disabled = select.disabled = true;
+    const body = {
+      provider: select.value,
+      ...(remove ? { clear: true } : { key: input.value.trim() }),
+    };
+    input.value = "";
+    try {
+      await send(body);
+      d.close();
+      await refresh();
+    } catch {
+      error.textContent = tr("error");
+    } finally {
+      save.disabled = clear.disabled = select.disabled = false;
+    }
+  }
+  el("form").onsubmit = (e) => {
+    e.preventDefault();
+    apply(false);
+  };
+  clear.onclick = () => apply(true);
+}

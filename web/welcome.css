@@ -369,3 +369,62 @@ td:last-child {
     monospace;
   color: var(--lime);
 }
+body[data-step="finish"] section {
+  width: min(100%, 600px);
+  padding-bottom: 18px;
+}
+body[data-step="finish"] main {
+  padding-block: 72px 35px;
+}
+body[data-step="finish"] .hint {
+  margin-bottom: 8px;
+}
+#first-goal button:disabled {
+  background: #45395a;
+  color: #bdb3cc;
+  cursor: default;
+}
+#first-goal textarea {
+  field-sizing: content;
+  min-height: 118px;
+  max-height: min(245px, 40svh);
+  font-size: 16px;
+}
+.next-options {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.next-options .secondary {
+  width: auto;
+  padding: 7px 9px;
+  margin: 0;
+  font-size: 13px;
+  min-height: 36px;
+}
+#step details {
+  margin-top: 10px;
+}
+#step summary {
+  cursor: pointer;
+}
+@media (min-width: 601px) and (max-height: 890px) {
+  body[data-step="finish"] .bean {
+    width: 80px;
+    top: -54px;
+  }
+  body[data-step="finish"] main {
+    padding-block: 48px 15px;
+  }
+  body[data-step="finish"] section {
+    padding-top: 27px;
+  }
+  body[data-step="finish"] h1 {
+    margin-top: 14px;
+  }
+  body[data-step="finish"] p {
+    margin: 6px auto 12px;
+  }
+}
