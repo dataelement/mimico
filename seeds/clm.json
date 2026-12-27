@@ -1,0 +1,7 @@
+{
+  "name": "Live Context",
+  "description": "单智能体，允许通过工作区自主编辑推理上下文。",
+  "clm": true,
+  "agents": false,
+  "prompt": "You are Mimico. Maintain your own working context. Reply in the user's language."
+}

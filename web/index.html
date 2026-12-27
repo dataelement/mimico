@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mimico · 控制台</title>
+  <link rel="icon" href="art/avatar.svg" />
+  <link rel="stylesheet" href="style.css" />
+  <body>
+    <div id="backdrop" data-cmd="menu"></div>
+    <aside>
+      <a href="#home" class="brand"
+        ><img alt="" src="art/avatar.svg" /><img
+          alt="mimico"
+          src="art/wordmark.svg"
+      /></a>
+      <nav></nav>
+      <div id="sidefoot"></div>
+    </aside>
+    <main>
+      <header>
+        <div class="crumb" id="crumb"></div>
+        <div id="right"></div>
+      </header>
+      <section id="view"><div class="loading">连接主脑中…</div></section>
+    </main>
+    <dialog><div id="modal"></div></dialog>
+    <div role="status" id="toast"></div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

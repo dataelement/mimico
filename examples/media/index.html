@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>科技号编辑室</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --lime: #cbff57;
+      --violet: #b7a5ff;
+      --muted: #aaa6be;
+      --edge: #343146;
+    }
+    body {
+      margin: 0;
+      background: #141320;
+      color: #f2f0fa;
+      font:
+        14px/1.55 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1100px;
+      margin: auto;
+      padding: 14px 20px;
+    }
+    header,
+    .line,
+    .actions,
+    .heading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 20px;
+      letter-spacing: 0.03em;
+    }
+    h2 {
+      font-size: 15px;
+    }
+    small,
+    .note,
+    footer,
+    .legend {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    small {
+      letter-spacing: 0.03em;
+    }
+    button,
+    input,
+    textarea {
+      font: inherit;
+    }
+    button {
+      cursor: pointer;
+      color: #17151d;
+      background: var(--lime);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    button:hover {
+      filter: brightness(1.1);
+    }
+    button.alt {
+      background: #242236;
+      color: #eeeaff;
+      border-color: #444158;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      background: #1e1c2e;
+      border: 1px solid var(--edge);
+      border-radius: 12px;
+      padding: 10px 0;
+      margin: 12px 0;
+    }
+    .metrics div {
+      padding: 0 18px;
+    }
+    .metrics div + div {
+      border-left: 1px solid var(--edge);
+    }
+    strong {
+      display: block;
+      font-weight: 600;
+      font-size: clamp(18px, 3.5vw, 26px);
+      letter-spacing: -0.02em;
+    }
+    .metrics div:first-child strong,
+    .green {
+      color: var(--lime);
+    }
+    .heading {
+      margin-bottom: 6px;
+    }
+    footer {
+      margin-top: 9px;
+    }
+    #status {
+      font-size: 13px;
+      color: #d4c9fa;
+    }
+    #status:empty {
+      display: none;
+    }
+    #status.error {
+      color: #ffac90;
+    }
+    @media (max-width: 550px) {
+      main {
+        padding: 10px 12px;
+      }
+      .metrics div {
+        padding: 0 9px;
+      }
+      .metrics {
+        margin: 11px 0;
+      }
+      small {
+        font-size: 11px;
+      }
+      .actions {
+        gap: 7px;
+      }
+    }
+    .row {
+      width: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 18% 15%;
+      gap: 10px;
+      align-items: center;
+      text-align: left;
+      padding: 11px 0;
+      border-radius: 0;
+      border: 0;
+      border-bottom: 1px solid var(--edge);
+      color: #eeeafc;
+      background: none;
+      font-weight: 500;
+    }
+    .row:hover {
+      background: #201f31;
+    }
+    .row span:nth-child(n + 2) {
+      text-align: right;
+    }
+    .row b {
+      display: block;
+      font-size: 14px;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .row em {
+      display: block;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--violet);
+      margin-top: 6px;
+    }
+    .row:first-child em {
+      background: var(--lime);
+    }
+    .labels {
+      padding: 7px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    dialog {
+      border-radius: 15px;
+      border: 1px solid #4e4a64;
+      background: #1f1d2f;
+      color: #fff;
+      width: min(94%, 460px);
+      max-height: 92vh;
+      padding: 18px;
+      overflow-wrap: anywhere;
+    }
+    dialog::backdrop {
+      background: #0a0914b8;
+    }
+    input,
+    textarea {
+      width: 100%;
+      border: 1px solid #55516d;
+      border-radius: 7px;
+      padding: 8px;
+      background: #181725;
+      color: #fff;
+      margin: 7px 0 11px;
+      display: block;
+    }
+    textarea {
+      resize: vertical;
+      min-height: 85px;
+    }
+    #summary p {
+      margin: 14px 0;
+      white-space: pre-wrap;
+    }
+    #comment {
+      padding: 10px;
+      background: #151322;
+      border-radius: 6px;
+    }
+    #formError {
+      color: #ffac90;
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <h1>科技号编辑室</h1>
+        <small id="stamp">本地模拟 · 不会对外发布</small>
+      </div>
+      <div class="actions">
+        <button class="alt" id="advance">推进 6 小时</button
+        ><button id="write">＋ 写稿</button>
+      </div>
+    </header>
+    <div class="metrics">
+      <div><small>累计阅读</small><strong id="reads">—</strong></div>
+      <div><small>赞与评论</small><strong id="reactions">—</strong></div>
+      <div><small>互动率</small><strong id="ratio">—</strong></div>
+    </div>
+    <div class="heading">
+      <h2 id="count">作品记录</h2>
+      <span id="status" role="status">读取中…</span>
+    </div>
+    <div class="row labels">
+      <span>标题 · 点开查看读者反馈</span><span>阅读</span><span>互动率</span>
+    </div>
+    <section id="posts"></section>
+    <footer>
+      模拟数据 · 数据按 6
+      小时更新，待出数作品不计入互动率。读者留言由预设样本生成。
+    </footer>
+  </main>
+  <dialog id="editor">
+    <form id="form">
+      <div class="line">
+        <h2>模拟发稿</h2>
+        <small>仅保存到当前应用</small>
+      </div>
+      <label
+        >标题<input
+          id="title"
+          required
+          maxlength="64"
+          placeholder="给作品起个标题"
+      /></label>
+      <label
+        >正文<textarea
+          id="body"
+          required
+          maxlength="800"
+          placeholder="写一条科技短讯…"
+        ></textarea>
+      </label>
+      <span id="formError" role="alert"></span>
+      <div class="actions">
+        <button type="button" class="alt" id="cancel">取消</button
+        ><button>发布到模拟账号</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="summary">
+    <div class="line">
+      <h2 id="subject"></h2>
+      <small id="time"></small>
+    </div>
+    <p id="article"></p>
+    <small id="reader"></small>
+    <p id="comment"></p>
+    <button class="alt" id="dismiss">返回</button>
+  </dialog>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const n = (value) => value.toLocaleString("zh-CN");
+    function details(post) {
+      $("subject").textContent = post.title;
+      $("time").textContent = post.hours + " 小时前";
+      $("article").textContent = post.body;
+      $("reader").textContent =
+        post.reads === null
+          ? "等待模拟反馈"
+          : n(post.likes) + " 赞 · " + n(post.comments) + " 评论 · 留言摘录";
+      $("comment").textContent = post.note || "推进 6 小时后查看第一轮反馈。";
+      $("summary").showModal();
+    }
+    function render(data) {
+      const { reads, likes, comments } = data.totals;
+      $("reads").textContent = n(reads);
+      $("reactions").textContent = n(likes + comments);
+      $("ratio").textContent = reads
+        ? (((likes + comments) * 100) / reads).toFixed(2) + "%"
+        : "—";
+      $("stamp").textContent = "本地模拟 · 已运行 " + data.hours + " 小时";
+      $("count").textContent = "作品记录 · " + data.posts.length;
+      const max = Math.max(1, ...data.posts.map((p) => p.reads || 0));
+      $("posts").replaceChildren(
+        ...data.posts.map((p) => {
+          const row = document.createElement("button");
+          row.className = "row";
+          row.innerHTML =
+            "<span><b></b><em></em></span><span></span><span></span>";
+          row.querySelector("b").textContent = p.title;
+          row.querySelector("em").style.width =
+            (100 * (p.reads || 0)) / max + "%";
+          row.children[1].textContent =
+            p.reads === null ? "待出数" : n(p.reads);
+          row.children[2].textContent =
+            p.engagement === null ? "—" : p.engagement.toFixed(2) + "%";
+          row.onclick = () => details(p);
+          return row;
+        }),
+      );
+    }
+    async function call(payload = {}) {
+      const buttons = [...document.querySelectorAll("button")];
+      buttons.forEach((b) => (b.disabled = true));
+      $("status").className = "";
+      $("status").textContent = "读取中…";
+      try {
+        const data = await window.mimico.call(payload);
+        if (data.error) throw new Error(data.error);
+        render(data);
+        $("status").textContent =
+          payload.op === "advance"
+            ? "读者反馈已更新"
+            : payload.op === "publish"
+              ? "已发布 · 推进时间后查看反馈"
+              : "";
+        return true;
+      } catch (error) {
+        $("status").textContent = error.message;
+        $("status").className = "error";
+        $("formError").textContent = error.message;
+        return false;
+      } finally {
+        buttons.forEach((b) => (b.disabled = false));
+      }
+    }
+    let key;
+    $("advance").onclick = () => call({ op: "advance" });
+    $("write").onclick = () => {
+      key = String(Date.now()) + "-" + Math.random().toString(36).slice(2);
+      $("formError").textContent = "";
+      $("editor").showModal();
+    };
+    $("cancel").onclick = () => $("editor").close();
+    $("dismiss").onclick = () => $("summary").close();
+    $("form").onsubmit = async (e) => {
+      e.preventDefault();
+      if (
+        await call({
+          op: "publish",
+          title: $("title").value,
+          body: $("body").value,
+          key,
+        })
+      ) {
+        $("editor").close();
+        $("form").reset();
+      }
+    };
+    call();
+  </script>
+</html>

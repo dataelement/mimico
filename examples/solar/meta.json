@@ -1,0 +1,6 @@
+{
+  "title": "家庭光储分析",
+  "goal": "分析家庭一天的模拟光伏发电与用电数据，比较无电池、4 kWh 和 8 kWh 储能方案，找出降低晚间购电量的有效配置。",
+  "description": "逐小时查看太阳能供需，模拟储能容量变化对自给率和购电成本的影响。",
+  "api": "传 {} 查看已保存方案，{\"op\":\"preview\",\"capacity\":4} 试算、{\"op\":\"configure\",\"capacity\":4} 保存。capacity 为 0 到 16 整数，单位 kWh。rows 含每小时 pv、load、grid、export、stored、hour。grid 为购电量，cost 为模拟电费，evening_grid 为 18:00 至 24:00 的购电量。"
+}

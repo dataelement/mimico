@@ -1,0 +1,78 @@
+<p align="center">
+  <img src="web/art/avatar.svg" width="70" alt="">
+  <img src="web/art/wordmark.svg" width="210" alt="mimico">
+</p>
+
+<h1 align="center">An Agent That Builds Itself.</h1>
+
+<p align="center"><em>How far can an agent go if it can continuously rewrite itself?</em></p>
+
+![Mimico flying across a gap between islands](web/art/hero.svg)
+
+Mimico 是一个探索递归自我改进（RSI）的智能体。它可以读写自己的运行程序、制造工具、安排下一次唤醒、创建其他智能体，并用自己开发的应用向人类展示成果。一次改动究竟有没有帮助，需要回到业务环境里看反馈。
+
+## 快速体验
+
+在支持非特权用户命名空间的 Linux 主机上，以普通用户运行。已验证 Python 3.12、Bubblewrap 0.12、libseccomp.so.2、util-linux 和系统 Python 3。部分发行版的 Bubblewrap 版本过低，先做[隔离检查](docs/sandbox.md)。隔离不可用时，服务会拒绝启动原生智能体。
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -c 'from mimico.sandbox import available; assert available()'
+python -m mimico --examples
+```
+
+打开 [本机控制台](http://127.0.0.1:3000/)。第一次体验无需模型。
+
+1. 进入**示例库**，在「家庭光储分析」下点「运行示例流程」。打开新建的智能体，查看它比较 0、4、8 kWh 的结果。
+2. 进入**业务看板**，自行调节电池容量，核对晚间购电量和电费。试算不会覆盖已保存的配置。
+3. 在**工具与环境**查看应用的前后端源码，在**主脑与记忆**查看刚才运行的 Python 程序。可以编辑、试运行并回到旧版本。
+
+示例库还包含模拟科技号和股债收益回放。每个示例都是独立目录，数据仅保存在本地。运行示例流程执行可编辑的预置程序。点击「作为目标」则由主脑自己决策，需要下方的模型配置。启动时去掉 `--examples` 可从空白实例开始，已安装的版本会保留。
+
+## 接入模型
+
+**OpenAI 兼容的 Chat Completions** 适合编程和多工具任务。模型要支持函数调用和 `parallel_tool_calls=false`。在宿主的密钥管理器中注入 `OPENAI_API_KEY`，并使用服务商给出的完整 API 根路径及模型 ID。
+
+```sh
+export OPENAI_BASE_URL=https://your-provider.example/v1
+export MIMICO_MODEL=your-model-id
+python -m mimico
+```
+
+**本地 Qwen3** 适合无密钥的功能验收。另需 Node.js 22+、npm、匹配平台的 node-llama-cpp 预编译包，以及自行下载的 [Qwen3-1.7B GGUF](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF)。验证使用 Q8_0 和 Node.js 24。权重不随仓库分发。
+
+```sh
+npm ci --prefix local
+python -m mimico --gguf /path/to/qwen.gguf --label 'Qwen3 · 1.7B' --examples
+```
+
+在「新建目标」中输入「调用 bash 工具执行 pwd。」。可在时间线打开工具回执核对 `/work`。本地侧车串行执行，采用精简工具描述和 256 token 输出上限。冷启动和长输入较慢，小模型可能选错工具。复杂的自改写与委派建议用更强的编程模型。模型调用与外部业务操作可能产生费用。
+
+## 一个实例，一颗主脑
+
+- **目标与反馈**。多个领域共用一个主脑。人类可以从看板、时间线或对话直接发送反馈。休眠时立即入队唤醒，工作时在下一次决策前读取。手动暂停期间保留消息。已发生的外部操作无法撤回。
+- **可改写的运行程序**。主脑从 [brain.py](seeds/brain.py) 起步，可替换自己处理唤醒、调用模型、选择工具和结束活动的代码。每次发布先在临时目录试运行，再切换版本。试运行只验证基本协议，效果需要另外评估。改写范围是智能体的软件，包括工具、看板和决策循环。模型权重、宿主调度器、凭据及隔离机制由宿主管理。
+- **上下文**。默认使用 Live Context，智能体可经由 `/work/LIVE_CTX_MAIN.txt` 编辑工作历史。固定前缀、预算恢复记录和数据库中的人类目标分别保存。新建模板、工具调用、环境接口和看板协议见[开发指南](docs/extend.md)。
+- **执行器**。原生子智能体有独立的上下文、代码版本与工作区。[DeepSeek Harness](docs/harness.md) 是可选的 Docker 子执行器，使用 sdk-minimal。[Codex 与 Claude Code](docs/connectors.md) 通过外部设备接入。失去心跳时保留待核对状态，避免在另一台机器重复执行。
+- **业务能力**。本地工具、应用及外部环境服务共用 `invoke`。主脑决定何时创建或分享工具。真实 API 的地址和密钥由操作者提供，部署前请为业务服务设置独立的授权范围、幂等键和限额。
+
+## 部署约定
+
+默认只监听回环地址。控制台属于单一可信管理员，可执行代码、查看历史、触发已接入的业务操作。对外部署须在控制台前加认证及 TLS，并把 worker 路由按[设备文档](docs/connectors.md)独立保护。请勿直接公开服务端口。推荐单独的 Linux 账号或虚拟机，并为工作区限制磁盘、CPU 和内存。
+
+| 变量 | 默认 | 用途 |
+| --- | --- | --- |
+| `MIMICO_HOME` | `.var/` | SQLite、工作区、应用数据和可选的 environment.json。一个目录只运行一个进程 |
+| `MIMICO_SEED` | `default` | 初始化主脑时选择 default、team、clm、minimal 或自定义模板 |
+| `MIMICO_MAX_AGENTS` | 16 | 包含主脑在内的未停止智能体上限 |
+| `MIMICO_TURNS` | 12 | 每次活动的循环预算，允许两倍数量的模型或工具决策 |
+| `MIMICO_IDLE_SECONDS` | 0 | 设为至少 60 时，有活跃目标且未设闹钟的主脑会定期检查进度 |
+| `MIMICO_GGUF` | 空 | 本地 Qwen3 权重路径，优先于远端模型 |
+
+应用源码、消息和日志可能含业务信息。备份前先停服务并复制整个数据目录。恢复旧代码版本会保留现有业务数据。异常重启后，未能确认完成的本地活动会暂停，核对副作用后再恢复。
+
+[验收方法与边界](docs/verification.md) · [隔离机制](docs/sandbox.md) · [接入外部设备](docs/connectors.md) · [DeepSeek Harness](docs/harness.md)
+
+Live Context、上下文预算、媒体处理和模型传输代码基于组织内部项目 [dataelement/CSI-brain](https://github.com/dataelement/CSI-brain/tree/b7ddd4e0b64e4208c7bc4208f6bbf16b3fa7a794) 改编。

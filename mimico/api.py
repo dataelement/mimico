@@ -1,0 +1,167 @@
+"""Owner-only console. Bind behind an authenticated reverse proxy off localhost."""
+
+import json
+import os
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
+from .engine import Engine, seeds
+from .providers import configured
+from .store import ROOT
+
+
+class Action(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    agent: str = "root"
+    text: str = Field(default="", max_length=16000)
+    name: str = ""
+    runtime: str = "native"
+    seed: str = "default"
+    id: int | None = None
+    status: str = ""
+    payload: dict = Field(default_factory=dict)
+    grant: bool = True
+
+
+def create(home=None, model=None):
+    base = Path(home or os.getenv("MIMICO_HOME", ROOT / ".var"))
+    engine = Engine(base, model or configured(), os.getenv("MIMICO_SEED", "default"))
+    s = engine.s
+
+    @asynccontextmanager
+    async def lifespan(app):
+        engine.start()
+        try:
+            yield
+        finally:
+            engine.close()
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.engine = engine
+    app.include_router(engine.relay.router)
+
+    @app.middleware("http")
+    async def guard(req: Request, call_next):
+        if req.url.path.startswith("/api/") and not req.url.path.startswith(
+            "/api/relay/"
+        ):
+            if req.headers.get("X-Mimico") != "console" or req.headers.get(
+                "sec-fetch-site", "same-origin"
+            ) not in ("same-origin", "none"):
+                return JSONResponse({"detail": "请从控制台操作"}, 403)
+            if int(req.headers.get("content-length", "0")) > 600000:
+                return JSONResponse({"detail": "请求过大"}, 413)
+        res = await call_next(req)
+        res.headers["Cache-Control"] = "no-store"
+        res.headers["X-Content-Type-Options"] = "nosniff"
+        res.headers["Referrer-Policy"] = "no-referrer"
+        res.headers["Content-Security-Policy"] = (
+            "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+        )
+        return res
+
+    @app.exception_handler(ValueError)
+    async def bad(req, e):
+        return JSONResponse({"detail": str(e)[:500]}, 400)
+
+    @app.exception_handler(KeyError)
+    async def missing(req, e):
+        return JSONResponse({"detail": "记录不存在"}, 404)
+
+    @app.get("/api/state")
+    def state():
+        return dict(
+            time=time.time(),
+            model=getattr(engine.model, "model", None),
+            harness=engine.dsh,
+            seed=seeds(),
+            sandbox=engine.ready,
+            max_agents=engine.max_agents,
+            max_turns=engine.limit,
+            agents=s.all("""SELECT id,parent,runtime,name,status,ts,task,reason,job,due,seed,wakes,turns,cost,step,result,
+            coalesce(json_extract(checkpoint,'$.edits'),0) edits FROM agents ORDER BY rowid"""),
+            goals=s.all("SELECT * FROM goals ORDER BY id DESC"),
+            events=s.all(
+                "SELECT id,ts,agent,kind,text FROM events ORDER BY id DESC LIMIT 120"
+            ),
+            assets=s.all(
+                "SELECT id,ts,name,title,description,kind,active,owner FROM versions ORDER BY id DESC"
+            ),
+            grants=s.all("SELECT * FROM grants"),
+            environment=[
+                {k: v[k] for k in ("name", "description")}
+                for v in engine.assets.external.values()
+            ],
+            relay=engine.relay.snapshot(),
+            examples=[
+                dict(json.loads(p.read_text()), id=p.parent.name)
+                for p in sorted((ROOT / "examples").glob("*/meta.json"))
+            ],
+        )
+
+    @app.get("/api/events/{eid}")
+    def event(eid: int):
+        return s.one("SELECT * FROM events WHERE id=?", eid)
+
+    @app.get("/api/events")
+    def events(before: int):
+        return s.all(
+            "SELECT id,ts,agent,kind,text FROM events WHERE id<? ORDER BY id DESC LIMIT 120",
+            before,
+        )
+
+    @app.get("/api/context/{aid}")
+    def context(aid: str):
+        a = s.agent(aid)
+        snap = json.loads(a["checkpoint"] or "{}")
+        for m in snap.get("messages", []):
+            m.pop("reasoning_content", None)
+        return snap
+
+    @app.get("/api/version/{vid}")
+    def version(vid: int):
+        return s.one("SELECT * FROM versions WHERE id=?", vid)
+
+    @app.post("/api/action/{act}")
+    def action(act: str, b: Action):
+        if act == "goal":
+            return engine.goal(title=b.text, id=b.id, status=b.status or "active")
+        if act == "feedback":
+            return engine.send(b.agent, b.text)
+        if act in ("pause", "resume", "wake", "stop"):
+            return engine.control(b.agent, act)
+        if act == "spawn":
+            return engine.spawn(b.name, b.text, b.runtime, b.seed)
+        if act == "workflow":
+            return engine.example_run(b.name)
+        if act == "example":
+            return engine.assets.example(b.name)
+        if act == "restore":
+            return engine.assets.activate("root", b.id)
+        if act == "share":
+            return engine.assets.share("root", b.name, b.agent, b.grant)
+        if act == "invoke":
+            return dict(output=engine.assets.invoke_version(b.name, b.id, b.payload))
+        if act == "install":
+            if not set(b.payload).issubset(
+                {"name", "title", "code", "html", "description", "kind", "probe"}
+            ):
+                raise ValueError("未知字段")
+            try:
+                actor = "root"
+                if b.payload.get("kind") == "runtime":
+                    actor = engine.assets.live(b.payload.get("name", ""))["owner"]
+                    s.log("root", "control", "人工更新运行程序", {"agent": actor})
+                return engine.assets.install(actor, **b.payload)
+            except TypeError:
+                raise ValueError("请输入完整源代码信息") from None
+        raise HTTPException(404)
+
+    app.mount("/", StaticFiles(directory=ROOT / "web", html=True))
+    return app

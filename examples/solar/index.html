@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --lime: #cbff57;
+      --violet: #b7a5ff;
+      --muted: #aaa6be;
+      --edge: #343146;
+    }
+    body {
+      margin: 0;
+      background: #141320;
+      color: #f2f0fa;
+      font:
+        14px/1.55 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1100px;
+      margin: auto;
+      padding: 14px 20px;
+    }
+    header,
+    .line,
+    .actions,
+    .heading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 20px;
+      letter-spacing: 0.03em;
+    }
+    h2 {
+      font-size: 15px;
+    }
+    small,
+    .note,
+    footer,
+    .legend {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    small {
+      letter-spacing: 0.03em;
+    }
+    button,
+    input,
+    textarea {
+      font: inherit;
+    }
+    button {
+      cursor: pointer;
+      color: #17151d;
+      background: var(--lime);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    button:hover {
+      filter: brightness(1.1);
+    }
+    button.alt {
+      background: #242236;
+      color: #eeeaff;
+      border-color: #444158;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      background: #1e1c2e;
+      border: 1px solid var(--edge);
+      border-radius: 12px;
+      padding: 10px 0;
+      margin: 12px 0;
+    }
+    .metrics div {
+      padding: 0 18px;
+    }
+    .metrics div + div {
+      border-left: 1px solid var(--edge);
+    }
+    strong {
+      display: block;
+      font-weight: 600;
+      font-size: clamp(18px, 3.5vw, 26px);
+      letter-spacing: -0.02em;
+    }
+    .metrics div:first-child strong,
+    .green {
+      color: var(--lime);
+    }
+    .heading {
+      margin-bottom: 6px;
+    }
+    .legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .legend i {
+      width: 9px;
+      height: 9px;
+      display: inline-block;
+      border-radius: 3px;
+      background: var(--lime);
+      margin-right: 5px;
+    }
+    .legend span + span i {
+      background: var(--violet);
+    }
+    footer {
+      margin-top: 9px;
+    }
+    #status {
+      font-size: 13px;
+      color: #d4c9fa;
+    }
+    #status:empty {
+      display: none;
+    }
+    #status.error {
+      color: #ffac90;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--lime);
+      margin: 7px 0;
+    }
+    .controls {
+      padding: 10px 14px 6px;
+      background: #1f1d2f;
+      border-radius: 10px;
+      display: flex;
+      gap: 24px;
+      align-items: center;
+      margin-top: 9px;
+    }
+    .controls > div:first-child {
+      flex: 1;
+    }
+    .chart {
+      display: block;
+      width: 100%;
+      height: 136px;
+      cursor: crosshair;
+    }
+    .readout {
+      font:
+        12px/1.5 ui-monospace,
+        monospace;
+      color: #cec8e7;
+      text-align: right;
+    }
+    @media (max-width: 550px) {
+      #status {
+        font-size: 11px;
+      }
+      .metrics {
+        padding: 7px 0;
+      }
+      .controls button {
+        padding: 6px 10px;
+      }
+      header {
+        gap: 4px;
+      }
+      h1 {
+        font-size: 18px;
+      }
+      main {
+        padding: 10px 12px;
+      }
+      .metrics div {
+        padding: 0 9px;
+      }
+      .controls {
+        gap: 9px;
+        align-items: stretch;
+        flex-direction: column;
+        padding: 10px;
+      }
+      .metrics {
+        margin: 11px 0;
+      }
+      small {
+        font-size: 11px;
+      }
+      .chart {
+        height: 124px;
+      }
+      .legend {
+        gap: 9px;
+      }
+      .actions {
+        gap: 7px;
+      }
+    }
+    #options {
+      display: flex;
+      gap: 6px;
+    }
+    #options button {
+      padding: 4px 12px;
+    }
+    #options button[aria-pressed="true"] {
+      background: #423363;
+      border-color: var(--violet);
+    }
+    #cost {
+      font-size: 13px;
+      display: block;
+      margin-top: 10px;
+    }
+  </style>
+  <title>家庭光储分析</title>
+  <main>
+    <header>
+      <div>
+        <h1>家庭光储分析</h1>
+        <small>模拟晴天 · 电价 0.60 元 / kWh</small>
+      </div>
+      <span id="status" role="status">读取中…</span>
+    </header>
+    <div class="metrics">
+      <div><small>用电自给率</small><strong id="rate">—</strong></div>
+      <div><small>晚间购电 kWh</small><strong id="evening">—</strong></div>
+      <div><small>日电费</small><strong id="costs">—</strong></div>
+    </div>
+    <div class="heading">
+      <h2>逐小时供需</h2>
+      <div class="legend">
+        <span><i></i>光伏发电</span><span><i></i>家庭用电</span>
+      </div>
+    </div>
+    <svg
+      class="chart"
+      id="chart"
+      role="img"
+      aria-label="24 小时模拟光伏发电量和家庭用电量"
+    ></svg>
+    <div class="readout" id="readout"></div>
+    <section class="controls">
+      <div>
+        <div class="line">
+          <label for="battery" id="config"></label>
+          <div id="options">
+            <button class="alt" value="0">无电池</button>
+            <button class="alt" value="4">4 kWh</button>
+            <button class="alt" value="8">8 kWh</button>
+          </div>
+        </div>
+        <input
+          id="battery"
+          type="range"
+          min="0"
+          max="16"
+          step="1"
+          value="4"
+          aria-label="储能容量"
+          disabled
+        />
+      </div>
+      <button id="save" disabled>保存方案</button>
+    </section>
+    <span id="cost"></span>
+    <footer>
+      模拟数据 · 零时空电池，优先自用，余电充电。忽略损耗与上网收入，晚间为
+      18–24 时。
+    </footer>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let data,
+      selected = 12,
+      busy = false;
+    function draw() {
+      if (!data) return;
+      const svg = $("chart"),
+        width = svg.clientWidth,
+        height = svg.clientHeight;
+      const left = 20,
+        right = width - 8,
+        bottom = height - 21,
+        step = (right - left) / 24;
+      const x = (i) => left + step * (i + 0.5);
+      const y = (v) => 6 + ((bottom - 6) * (4 - v)) / 4;
+      const text = (x, y, content) =>
+        '<text x="' +
+        x +
+        '" y="' +
+        y +
+        '" fill="#aaa6be" font-size="11" text-anchor="middle">' +
+        content +
+        "</text>";
+      let html =
+        '<rect x="' +
+        (left + step * selected) +
+        '" y="6" width="' +
+        step +
+        '" height="' +
+        (bottom - 6) +
+        '" fill="#312e47"/>';
+      for (let i = 0; i <= 4; i++) {
+        html +=
+          '<path d="M' +
+          left +
+          " " +
+          y(i) +
+          "H" +
+          right +
+          '" stroke="#3a354f"/>' +
+          text(8, y(i) + 4, i);
+      }
+      for (let i = 0; i < 24; i += 3) html += text(x(i), height - 4, i + "时");
+      data.rows.forEach((v) => {
+        html +=
+          '<rect x="' +
+          (x(v.hour) - step * 0.32) +
+          '" y="' +
+          y(v.pv) +
+          '" width="' +
+          step * 0.64 +
+          '" height="' +
+          (bottom - y(v.pv)) +
+          '" rx="2" fill="#cbff57" opacity=".83"/>';
+      });
+      const path = data.rows
+        .map((r) => (r.hour ? "L" : "M") + x(r.hour) + " " + y(r.load))
+        .join(" ");
+      html +=
+        '<path d="' +
+        path +
+        '" fill="none" stroke="#b7a5ff" stroke-width="2.6"/>';
+      const row = data.rows[selected];
+      html +=
+        '<circle cx="' +
+        x(selected) +
+        '" cy="' +
+        y(row.load) +
+        '" r="3.5" fill="#d4c9ff"/>';
+      svg.innerHTML = html;
+      $("readout").textContent =
+        selected +
+        ":00 · 发电 " +
+        row.pv +
+        " / 用电 " +
+        row.load +
+        " / 储能 " +
+        row.stored +
+        " kWh";
+    }
+    function render() {
+      $("rate").textContent = data.self_pct.toFixed(1) + "%";
+      $("evening").textContent = data.evening_grid.toFixed(2);
+      $("costs").textContent = "¥" + data.cost.toFixed(2);
+      $("battery").value = data.capacity;
+      capacity();
+      $("cost").textContent =
+        "发电 " +
+        data.pv +
+        " kWh · 购电 " +
+        data.grid +
+        " kWh · 较无电池节省 " +
+        (data.baseline - data.cost).toFixed(2) +
+        " 元";
+      draw();
+    }
+    function capacity() {
+      const value = $("battery").value;
+      $("config").textContent = "储能容量 " + value + " kWh";
+      document
+        .querySelectorAll("#options button")
+        .forEach((b) =>
+          b.setAttribute("aria-pressed", String(b.value === value)),
+        );
+    }
+    async function call(payload = {}) {
+      if (busy) return;
+      busy = true;
+      $("status").className = "";
+      $("status").textContent = "计算中…";
+      const controls = document.querySelectorAll("button,input");
+      controls.forEach((el) => (el.disabled = true));
+      try {
+        const result = await window.mimico.call(payload);
+        if (result.error) throw new Error(result.error);
+        data = result;
+        render();
+        $("status").textContent =
+          data.capacity === data.saved
+            ? "已保存 · " + data.saved + " kWh"
+            : "试算中 · 已存 " + data.saved + " kWh";
+      } catch (e) {
+        $("status").textContent = e.message;
+        $("status").className = "error";
+        if (data) render();
+      } finally {
+        busy = false;
+        controls.forEach((el) => (el.disabled = false));
+      }
+    }
+    $("chart").onpointermove = (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      selected = Math.min(
+        23,
+        Math.max(
+          0,
+          Math.floor(((e.clientX - r.left - 20) * 24) / (r.width - 28)),
+        ),
+      );
+      draw();
+    };
+    window.addEventListener("resize", draw);
+    $("battery").oninput = capacity;
+    $("battery").onchange = () =>
+      call({ op: "preview", capacity: Number($("battery").value) });
+    $("save").onclick = () =>
+      call({ op: "configure", capacity: Number($("battery").value) });
+    document
+      .querySelectorAll("#options button")
+      .forEach(
+        (b) =>
+          (b.onclick = () =>
+            call({ op: "preview", capacity: Number(b.value) })),
+      );
+    call();
+  </script>
+</html>

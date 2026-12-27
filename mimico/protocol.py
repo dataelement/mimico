@@ -1,0 +1,121 @@
+"""Small JSON schema contract shared by the native model and editable loop."""
+
+import jsonschema
+
+
+def spec(name, description, /, **params):
+    fields = {}
+    required = []
+    for k, v in params.items():
+        if not v.endswith("?"):
+            required.append(k)
+        v = v.rstrip("?")
+        if "|" in v:
+            fields[k] = {"type": "string", "enum": v.split("|")}
+        else:
+            fields[k] = {"type": v}
+    return dict(
+        type="function",
+        function=dict(
+            name=name,
+            description=description,
+            parameters=dict(
+                type="object",
+                properties=fields,
+                required=required,
+                additionalProperties=False,
+            ),
+        ),
+    )
+
+
+def schema(agent, team, catalog):
+    items = [
+        spec(
+            "bash",
+            "Run a shell command in isolated /work with Python 3. No internet.",
+            command="string",
+        ),
+        spec(
+            "set_wakeup",
+            "Set the next alarm in seconds, then finish the activity with text.",
+            seconds="integer",
+            reason="string",
+        ),
+        spec(
+            "goal",
+            "Add a subgoal (title), or complete an existing goal (id and result).",
+            title="string?",
+            id="integer?",
+            result="string?",
+        ),
+        spec(
+            "source",
+            "Read versioned source. Your own agent loop is runtime-" + agent + ".",
+            name="string",
+        ),
+        spec(
+            "install",
+            "Publish or replace a program. code=Python3 stdin JSON to stdout JSON; test input probe defaults to {}. app requires html (inline JS, await window.mimico.call(object)). runtime: edit your own source, validated with a wake packet.",
+            name="string",
+            kind="tool|app|runtime",
+            title="string",
+            description="string",
+            code="string",
+            html="string?",
+            probe="object?",
+        ),
+        spec("restore", "Restore a program version by id.", version="integer"),
+    ]
+    if catalog:
+        items.append(
+            spec(
+                "invoke",
+                "Execute capability with JSON input. "
+                + "; ".join(x["name"] + ": " + x["description"] for x in catalog),
+                name="string",
+                payload="object",
+            )
+        )
+    if team:
+        items += [
+            spec(
+                "spawn",
+                "Create an agent. native runs here. External jobs require a connected device.",
+                name="string",
+                task="string",
+                runtime="native|codex|claude|deepseek-harness",
+                seed="string?",
+            ),
+            spec("agents", "List agent status, IDs and latest results."),
+            spec(
+                "message",
+                "Send an internal message, waking recipient.",
+                agent="string",
+                text="string",
+            ),
+            spec(
+                "share",
+                'Grant or withdraw tool/app access. agent "*" means everyone.',
+                name="string",
+                agent="string",
+                grant="boolean",
+            ),
+            spec(
+                "stop", "Stop a child agent and request cancellation.", agent="string"
+            ),
+        ]
+    return items
+
+
+def check(items, name, args):
+    for item in items:
+        if name == item["function"]["name"]:
+            try:
+                jsonschema.Draft202012Validator(
+                    item["function"]["parameters"]
+                ).validate(args)
+            except jsonschema.ValidationError as e:
+                raise ValueError(e.message[:300]) from None
+            return
+    raise ValueError("Tool unavailable: " + str(name)[:120])

@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --lime: #cbff57;
+      --violet: #b7a5ff;
+      --muted: #aaa6be;
+      --edge: #343146;
+    }
+    body {
+      margin: 0;
+      background: #141320;
+      color: #f2f0fa;
+      font:
+        14px/1.55 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1100px;
+      margin: auto;
+      padding: 14px 20px;
+    }
+    header,
+    .line,
+    .actions,
+    .heading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 20px;
+      letter-spacing: 0.03em;
+    }
+    h2 {
+      font-size: 15px;
+    }
+    small,
+    .note,
+    footer,
+    .legend {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    small {
+      letter-spacing: 0.03em;
+    }
+    button,
+    input,
+    textarea {
+      font: inherit;
+    }
+    button {
+      cursor: pointer;
+      color: #17151d;
+      background: var(--lime);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    button:hover {
+      filter: brightness(1.1);
+    }
+    button.alt {
+      background: #242236;
+      color: #eeeaff;
+      border-color: #444158;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      background: #1e1c2e;
+      border: 1px solid var(--edge);
+      border-radius: 12px;
+      padding: 10px 0;
+      margin: 12px 0;
+    }
+    .metrics div {
+      padding: 0 18px;
+    }
+    .metrics div + div {
+      border-left: 1px solid var(--edge);
+    }
+    strong {
+      display: block;
+      font-weight: 600;
+      font-size: clamp(18px, 3.5vw, 26px);
+      letter-spacing: -0.02em;
+    }
+    .metrics div:first-child strong,
+    .green {
+      color: var(--lime);
+    }
+    .heading {
+      margin-bottom: 6px;
+    }
+    .legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .legend i {
+      width: 9px;
+      height: 9px;
+      display: inline-block;
+      border-radius: 3px;
+      background: var(--lime);
+      margin-right: 5px;
+    }
+    .legend span + span i {
+      background: var(--violet);
+    }
+    footer {
+      margin-top: 9px;
+    }
+    #status {
+      font-size: 13px;
+      color: #d4c9fa;
+    }
+    #status:empty {
+      display: none;
+    }
+    #status.error {
+      color: #ffac90;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--lime);
+      margin: 7px 0;
+    }
+    .controls {
+      padding: 10px 14px 6px;
+      background: #1f1d2f;
+      border-radius: 10px;
+      display: flex;
+      gap: 24px;
+      align-items: center;
+      margin-top: 9px;
+    }
+    .controls > div:first-child {
+      flex: 1;
+    }
+    .chart {
+      display: block;
+      width: 100%;
+      height: 136px;
+      cursor: crosshair;
+    }
+    .readout {
+      font:
+        12px/1.5 ui-monospace,
+        monospace;
+      color: #cec8e7;
+      text-align: right;
+    }
+    @media (max-width: 550px) {
+      #status {
+        font-size: 11px;
+      }
+      .metrics {
+        padding: 7px 0;
+      }
+      .controls button {
+        padding: 6px 10px;
+      }
+      header {
+        gap: 4px;
+      }
+      h1 {
+        font-size: 18px;
+      }
+      main {
+        padding: 10px 12px;
+      }
+      .metrics div {
+        padding: 0 9px;
+      }
+      .controls {
+        gap: 9px;
+        align-items: stretch;
+        flex-direction: column;
+        padding: 10px;
+      }
+      .metrics {
+        margin: 11px 0;
+      }
+      small {
+        font-size: 11px;
+      }
+      .chart {
+        height: 124px;
+      }
+      .legend {
+        gap: 9px;
+      }
+      .actions {
+        gap: 7px;
+      }
+    }
+    #records {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 10px;
+    }
+    #records button {
+      padding: 3px 9px;
+      font:
+        12px ui-monospace,
+        monospace;
+    }
+  </style>
+  <title>组合收益回放</title>
+  <main>
+    <header>
+      <div>
+        <h1>组合收益回放</h1>
+        <small>90 日模拟行情 · 本金 100,000 元</small>
+      </div>
+      <span id="status" role="status">读取中…</span>
+    </header>
+    <div class="metrics">
+      <div><small>累计收益</small><strong id="ret">—</strong></div>
+      <div><small>最大回撤</small><strong id="dd">—</strong></div>
+      <div><small>基准收益</small><strong id="bench">—</strong></div>
+    </div>
+    <div class="heading">
+      <h2>净值走势</h2>
+      <div class="legend">
+        <span><i></i>当前组合</span><span><i></i>股债 60/40</span>
+      </div>
+    </div>
+    <svg
+      class="chart"
+      id="chart"
+      role="img"
+      aria-label="90 日组合与基准的模拟净值曲线"
+    ></svg>
+    <div class="readout" id="readout"></div>
+    <section class="controls">
+      <div>
+        <div class="line">
+          <label for="ratio" id="weights">权益比例</label
+          ><small id="saved"></small>
+        </div>
+        <input
+          type="range"
+          id="ratio"
+          value="75"
+          min="0"
+          max="100"
+          step="1"
+          aria-label="权益比例"
+          disabled
+        />
+      </div>
+      <button id="save" disabled>保存组合</button>
+    </section>
+    <div id="records"></div>
+    <footer>
+      合成行情 · 每日再平衡，未计手续费。拖动滑块试算权重，结果仅供演示。
+    </footer>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const pct = (v) => (v > 0 ? "+" : "") + v.toFixed(2) + "%";
+    let data,
+      selected = 90,
+      busy = false;
+    function draw() {
+      if (!data) return;
+      const svg = $("chart"),
+        width = svg.clientWidth,
+        height = svg.clientHeight;
+      const left = 43,
+        right = width - 9,
+        bottom = height - 21;
+      const values = data.curve.flat();
+      const lo = Math.min(...values) - 0.005,
+        hi = Math.max(...values) + 0.005;
+      const x = (i) => left + ((right - left) * i) / 90;
+      const y = (v) => 7 + ((bottom - 7) * (hi - v)) / (hi - lo);
+      const text = (x, y, content, align) =>
+        '<text x="' +
+        x +
+        '" y="' +
+        y +
+        '" fill="#aaa6be" font-size="11" text-anchor="' +
+        align +
+        '">' +
+        content +
+        "</text>";
+      let html = "";
+      for (let i = 0; i < 4; i++) {
+        const val = lo + ((hi - lo) * i) / 3;
+        html +=
+          '<path d="M' +
+          left +
+          " " +
+          y(val) +
+          "H" +
+          right +
+          '" stroke="#373346"/>' +
+          text(left - 7, y(val) + 4, val.toFixed(3), "end");
+      }
+      for (let i = 0; i <= 90; i += 15)
+        html += text(x(i), height - 4, i, "middle");
+      const path = (j) =>
+        data.curve
+          .map((v, i) => (i ? "L" : "M") + x(i) + " " + y(v[j]))
+          .join(" ");
+      html +=
+        '<path d="' +
+        path(0) +
+        "V" +
+        bottom +
+        "H" +
+        left +
+        'Z" fill="#cbff57" opacity=".045"/>';
+      html +=
+        '<path d="' +
+        path(1) +
+        '" fill="none" stroke="#b7a5ff" stroke-width="1.7" stroke-dasharray="4 3"/>';
+      html +=
+        '<path d="' +
+        path(0) +
+        '" fill="none" stroke="#cbff57" stroke-width="2.3"/>';
+      const pair = data.curve[selected];
+      html +=
+        '<path d="M' +
+        x(selected) +
+        " 6V" +
+        bottom +
+        '" stroke="#aaa6be" stroke-dasharray="3 4"/>';
+      html +=
+        '<circle cx="' +
+        x(selected) +
+        '" cy="' +
+        y(pair[0]) +
+        '" r="4" fill="#cbff57"/>';
+      svg.innerHTML = html;
+      $("readout").textContent =
+        "第 " +
+        selected +
+        " 日 · 组合 " +
+        pair[0].toFixed(4) +
+        " / 基准 " +
+        pair[1].toFixed(4);
+    }
+    function render() {
+      $("ret").textContent = pct(data.return_pct);
+      $("dd").textContent = pct(-data.drawdown_pct);
+      $("bench").textContent = pct(data.benchmark_pct);
+      $("ratio").value = data.equity;
+      weights();
+      $("saved").textContent = "已存权益 " + data.saved + "%";
+      $("records").innerHTML = "<small>近期股债配置</small>";
+      data.history
+        .slice()
+        .reverse()
+        .forEach((v) => {
+          const button = document.createElement("button");
+          button.className = "alt";
+          button.textContent = v + " / " + (100 - v);
+          button.onclick = () => call({ op: "preview", equity: v });
+          $("records").append(button);
+        });
+      draw();
+    }
+    function weights() {
+      const n = Number($("ratio").value);
+      $("weights").textContent = "权益 " + n + "% · 债券 " + (100 - n) + "%";
+    }
+    async function call(payload = {}) {
+      if (busy) return;
+      busy = true;
+      $("status").className = "";
+      $("status").textContent = "计算中…";
+      $("save").disabled = $("ratio").disabled = true;
+      try {
+        const result = await window.mimico.call(payload);
+        if (result.error) throw new Error(result.error);
+        data = result;
+        render();
+        $("status").textContent =
+          payload.op === "rebalance"
+            ? "配置已保存"
+            : data.equity === data.saved
+              ? "当前组合"
+              : "试算中 · 未保存";
+      } catch (e) {
+        $("status").textContent = e.message;
+        $("status").className = "error";
+        if (data) render();
+      } finally {
+        busy = false;
+        $("save").disabled = $("ratio").disabled = false;
+      }
+    }
+    $("chart").onpointermove = (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      selected = Math.min(
+        90,
+        Math.max(
+          0,
+          Math.round(((e.clientX - r.left - 43) * 90) / (r.width - 52)),
+        ),
+      );
+      draw();
+    };
+    window.addEventListener("resize", draw);
+    $("ratio").oninput = weights;
+    $("ratio").onchange = () =>
+      call({ op: "preview", equity: Number($("ratio").value) });
+    $("save").onclick = () =>
+      call({ op: "rebalance", equity: Number($("ratio").value) });
+    call();
+  </script>
+</html>

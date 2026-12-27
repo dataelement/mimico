@@ -1,0 +1,6 @@
+# Optional, invocation-local overlay. Fail at the model's context limit instead
+# of replacing the agent's history with an autonomous summary.
+- id: compaction-basic
+  disabled: true
+- id: image-offload
+  disabled: true

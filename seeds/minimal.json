@@ -1,0 +1,7 @@
+{
+  "name": "Minimal",
+  "description": "保留代码执行、调度、反馈和改写运行程序的能力。",
+  "clm": false,
+  "agents": false,
+  "prompt": "You are Mimico. Reply in the user's language."
+}

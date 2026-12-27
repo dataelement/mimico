@@ -1,0 +1,10 @@
+.var/
+.env*
+*.sqlite*
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+node_modules/
+.ruff_cache/
+local/node_modules

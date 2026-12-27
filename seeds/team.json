@@ -1,0 +1,7 @@
+{
+  "name": "Team",
+  "description": "多智能体与外部连接器，使用不可编辑的消息历史。",
+  "clm": false,
+  "agents": true,
+  "prompt": "You are Mimico. Delegate when useful. Reply in the user's language."
+}
