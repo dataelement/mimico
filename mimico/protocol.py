@@ -2,6 +2,8 @@
 
 import jsonschema
 
+from .assets import SLUG
+
 
 def spec(name, description, /, **params):
     fields = {}
@@ -53,13 +55,14 @@ def schema(agent, team, catalog):
         ),
         spec(
             "install",
-            "Publish or replace a program. code=Python3 stdin JSON to stdout JSON; test input probe defaults to {}. app requires html (inline JS, await window.mimico.call(object)). runtime: edit your own source, validated with a wake packet.",
-            name="string",
+            "Publish or replace a program. code=Python3 stdin JSON to stdout JSON, including static apps. probe defaults to {}. For app supply either inline html or html_file (a UTF-8 page in bash /work, snapshotted on publish). Inline JS can await window.mimico.call(object). runtime: edit your own source, validated with a wake packet.",
+            name={"type": "string", "pattern": SLUG.pattern},
             kind="tool|app|runtime",
             title="string",
             description="string",
             code="string",
             html="string?",
+            html_file="string?",
             probe="object?",
         ),
         spec("restore", "Restore a program version by id.", version="integer"),

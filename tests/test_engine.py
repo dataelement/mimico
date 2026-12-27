@@ -144,6 +144,90 @@ class EngineTest(unittest.TestCase):
             if m.get("role") == "tool" and m["tool_call_id"] in args
         ]
 
+    def test_long_observation_survives_context_edit_and_keeps_valid_json(self):
+        rows = {"rows": [{"id": n, "reading": "測定値"} for n in range(360)]}
+        self.engine.assets.attach("sensor", "Read sensor", lambda _: rows)
+        self.post("feedback", text="Check the output")
+        self.cycle(tool("invoke", name="sensor", payload={}), "Received")
+        receipt = self.receipts("call_invoke")[0]
+        path = receipt["result_file"]
+        self.assertRegex(path, r"^/work/receipt-[0-9a-f]{64}\.json$")
+        self.assertLess(len(json.dumps(receipt)), 3000)
+        event = self.engine.s.one("SELECT detail FROM events WHERE kind='tool'")
+        self.assertEqual(json.loads(json.loads(event["detail"])), rows)
+        self.post("feedback", text="Read the last entry")
+        self.cycle(
+            tool(
+                "bash", command="echo '[[CTX_TURN 1 role=summary]]' > LIVE_CTX_MAIN.txt"
+            ),
+            tool(
+                "bash",
+                command=f'python3 -c \'import json; print(json.load(open("{path}"))["rows"][-1]["id"])\'',
+            ),
+            "Done",
+        )
+        self.assertEqual(self.receipts("call_bash")[-1]["stdout"].strip(), "359")
+        self.assertFalse(self.receipts("call_invoke"))
+
+    def test_immediate_receipt_for_custom_runtime_remains_usable(self):
+        self.engine.assets.attach(
+            "sensor", "Read sensor", lambda _: {"data": "あ" * 4000}
+        )
+        loop = """import sys, json
+p = json.load(sys.stdin)
+if p['phase']=='receipt' and json.loads(p['messages'][-1]['content']).get('data'):
+    n = len(json.loads(p['messages'][-1]['content'])['data'])
+    print(json.dumps({'action': 'rest', 'text':str(n)}))
+else:
+    print(json.dumps({'action':'tool', 'name':'invoke', 'args':{'name':'sensor','payload':{}}}))
+"""
+        self.post("feedback", text="Read the sensor")
+        self.assertEqual(
+            self.cycle(install("runtime-root", loop, "runtime"))["result"], "4000"
+        )
+
+    def test_storage_failure_does_not_retry_tool_or_leak_paths(self):
+        calls = []
+
+        def collect(payload):
+            calls.append(payload)
+            return "large" * 16000
+
+        self.engine.assets.attach("sensor", "Read sensor", collect)
+        self.post("feedback", text="Read once")
+        replace = os.replace
+
+        def fail_receipt(src, dst):
+            if Path(dst).name.startswith("receipt-"):
+                raise OSError("private")
+            return replace(src, dst)
+
+        with patch("mimico.clm.os.replace", side_effect=fail_receipt):
+            self.cycle(tool("invoke", name="sensor", payload={}), "Received")
+        self.assertEqual(calls, [{}])
+        notice = self.receipts("call_invoke")[0]
+        self.assertNotIn("private", str(notice))
+        self.assertNotIn("result_file", notice)
+        self.assertIn("Tool completed", notice["notice"])
+        self.assertEqual(list((self.home / "agents/root/files").iterdir()), [])
+
+    def test_file_receipt_respects_byte_limits_and_reuses_names(self):
+        clm = self.engine._new_context(
+            self.engine.s.agent("root"), {"prompt": "", "clm": True}
+        )
+        self.assertEqual(clm.tool_json("0"), "0")
+        raw = json.dumps("字" * 3000, ensure_ascii=False)
+        first = json.loads(clm.tool_json(raw))
+        self.assertEqual(first, json.loads(clm.tool_json(raw)))
+        self.assertIn("result_file", first)
+        self.assertEqual(first["bytes"], len(raw.encode()))
+        with (clm.path / "files" / "receipt-full.json").open("wb") as f:
+            f.truncate(64 * 1024 * 1024)
+        self.assertNotIn("result_file", json.loads(clm.tool_json(raw)))
+        self.assertEqual(
+            (clm.path / "files" / Path(first["result_file"]).name).read_text(), raw
+        )
+
     def test_console_contact_survives_answers_and_only_feedback_wakes_root(self):
         self.assertIsNone(self.state()["contact"])
         self.post("feedback", text="Review the draft")
@@ -430,6 +514,52 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.receipts("call_invoke"), [{"degC": 26}])
         self.assertNotIn(secret, str(self.state()))
         self.assertNotIn(secret, str(self.model.inputs))
+
+    def test_app_snapshots_workspace_page_without_sharing_files(self):
+        self.post("feedback", text="Publish the report")
+        code = "import os, json; print(json.dumps(os.path.exists('/work/report.html')))"
+        self.cycle(
+            tool("bash", command="printf '<h1>観測</h1>' > report.html"),
+            install("report", code, "app", html_file="/work/report.html"),
+            tool("bash", command="echo changed > report.html"),
+            "Ready",
+        )
+        version = self.receipts("call_install")[0]["version"]
+        self.assertEqual(
+            self.client.get(f"/api/version/{version}").json()["html"], "<h1>観測</h1>"
+        )
+        self.assertFalse(self.post("invoke", name="report", id=version)["output"])
+
+    def test_app_page_path_is_confined_to_the_caller(self):
+        root = self.engine.s.agent("root")
+        clm = self.engine._new_context(root, {"prompt": "test", "clm": True})
+        work = clm.path / "files"
+        work.mkdir(exist_ok=True)
+        (clm.path / "outside.html").write_text("sensitive")
+        (work / "link.html").symlink_to("../outside.html")
+        (work / "ok.html").write_text("OK")
+        args = dict(
+            name="example",
+            kind="app",
+            title="App",
+            description="Page",
+            code="print('{}')",
+        )
+        for fields in [
+            {"html_file": "/work/../outside.html"},
+            {"html_file": str(clm.path / "outside.html")},
+            {"html_file": "link.html"},
+            {"html_file": "ok.html", "html": "conflict"},
+            {"html_file": "ok.html", "kind": "tool"},
+        ]:
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                self.engine.tool("root", "install", args | fields, clm)
+        with self.assertRaises(ValueError):
+            protocol.check(
+                protocol.schema("root", False, []),
+                "install",
+                args | {"name": "Unusable Name"},
+            )
 
     def test_generated_app_persists_data_across_versions_and_rollback(self):
         self.post("goal", text="Build an observation count dashboard")

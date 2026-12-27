@@ -15,6 +15,7 @@ import httpx
 from . import harness, protocol, sandbox
 from .assets import Assets, valid
 from .clm import CLM
+from .content import read_local
 from .llm import ChatModel
 from .providers import LocalModel
 from .relay import Relay
@@ -540,6 +541,7 @@ class Engine:
                 [(e["id"],) for e in events if "id" in e],
             )
         phase = "wake"
+        immediate = None
         reply = None
         state = {}
         for step in range(self.limit * 2 + 1):
@@ -562,6 +564,14 @@ class Engine:
                 messages=clm.messages,
                 tools=items,
             )
+            # Programs run in a different /work from bash. Preserve the tool
+            # protocol for the immediate receipt without bloating model history.
+            if immediate is not None:
+                packet["messages"] = [
+                    *clm.messages[:-1],
+                    {**clm.messages[-1], "content": immediate},
+                ]
+                immediate = None
             decision = self.assets.invoke(aid, "runtime-" + aid, packet)
             state = decision.get("state", state)
             action = decision["action"]
@@ -629,12 +639,16 @@ class Engine:
                     return
                 self.s.log(aid, "call", name, args)
                 result = self.tool(aid, name, args, clm)
-                recorded = dump(result)
-                self.s.log(aid, "tool", name, recorded[:8000])
+                raw = dump(result)
             except Exception as exc:
                 recorded = dump({"error": concise(exc)})
                 self.s.log(aid, "warning", name, recorded)
-            clm.receipt(msg, call["id"], recorded[:10000])
+            else:
+                recorded = clm.tool_json(raw)
+                if raw != recorded and len(raw.encode("utf-8")) <= 64000:
+                    immediate = raw
+                self.s.log(aid, "tool", name, immediate or recorded)
+            clm.receipt(msg, call["id"], recorded)
             self.checkpoint(aid, clm)
             phase = "receipt"
             reply = None
@@ -686,6 +700,19 @@ class Engine:
             rec = self.assets.live(**args)
             self.assets.allow(aid, rec)
             return rec
+        if name == "install" and "html_file" in args:
+            args = args.copy()
+            path = args.pop("html_file").removeprefix("/work/")
+            if args.get("kind") != "app" or "html" in args:
+                raise ValueError("html_file 仅用于应用，不能同时指定 html")
+            # Take a snapshot from the caller's bash workspace. The application
+            # retains its own isolated directory, even when restored later.
+            try:
+                args["html"] = read_local(clm.path / "files", path, 800_000).decode(
+                    "utf-8"
+                )
+            except (OSError, ValueError):
+                raise ValueError("请提供 /work 内可读取的 UTF-8 HTML 文件") from None
         if name == "spawn":
             return self.spawn(parent=aid, **args)
         if name == "agents":

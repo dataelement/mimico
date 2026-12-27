@@ -29,11 +29,17 @@ def byte_bound(text):
 
 def atomic(path, text):
     # Never follow a link created by a command in the writable work directory.
-    with tempfile.NamedTemporaryFile(
-        dir=path.parent, mode="w", encoding="utf8", delete=False
-    ) as f:
-        f.write(text)
-    os.replace(f.name, path)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=path.parent, mode="w", encoding="utf8", delete=False
+        ) as f:
+            tmp = Path(f.name)
+            f.write(text)
+        os.replace(tmp, path)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 class CLM:
@@ -292,6 +298,37 @@ class CLM:
         text = result if isinstance(result, str) else json.dumps(result)
         exchange.append(dict(role="tool", tool_call_id=call_id, content=text))
         self.messages.extend(exchange)
+
+    def tool_json(self, raw):
+        """Keep large results usable after editing or rolling back the transcript."""
+        data = raw.encode("utf-8")
+        if len(data) <= 8000:
+            return raw
+        info = {"bytes": len(data), "preview": raw[:360]}
+        # The operation has already happened. A storage error must not turn it
+        # into a failed tool action that a caller might inadvertently repeat.
+        try:
+            root = self.path / "files"
+            root.mkdir(mode=0o700, exist_ok=True)
+            if root.is_symlink() or len(data) > 16 * 1024 * 1024:
+                raise OSError
+            name = "receipt-" + hashlib.sha256(data).hexdigest() + ".json"
+            total = len(data)
+            count = 1
+            for other in root.glob("receipt-*.json"):
+                if other.name != name:
+                    count += 1
+                    total += other.lstat().st_size
+                    if count > 1024 or total > 64 * 1024 * 1024:
+                        raise OSError
+            atomic(root / name, raw)
+            info["result_file"] = "/work/" + name
+            info["notice"] = "Full JSON in the bash workspace. Read selectively."
+        except OSError:
+            info["notice"] = (
+                "Tool completed. Full result could not be saved. Preview only."
+            )
+        return json.dumps(info, ensure_ascii=False)
 
     def finish(self, msg):
         self.messages.append(msg)
