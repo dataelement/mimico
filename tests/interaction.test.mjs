@@ -1,7 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { localHistory } from "../local/history.mjs";
-import { stories, stepText } from "../web/story.js";
+import {
+  stories,
+  stepName,
+  stepText,
+  systemText,
+  wakeText,
+} from "../web/story.js";
+import { extra } from "../web/extra-locales.js";
+import { islandMarkers } from "../web/world.js";
 
 const wake = (message, active_goals = []) => ({
   role: "user",
@@ -81,4 +89,68 @@ test("interleaved actors get independent read-only replays", () => {
     "/work",
   );
   assert.equal(state.events[0].id, 7);
+});
+
+test("localization preserves user titles, commands, names and tool output", () => {
+  for (const [key, row] of Object.entries(extra)) {
+    assert.equal(row.length, 4, key);
+    const params = (s) => (s.match(/\{\d+\}/g) || []).sort();
+    for (const text of row) {
+      assert.ok(text.trim().length, key);
+      assert.deepEqual(params(text), params(key), key);
+    }
+  }
+  const literal = "记录不存在";
+  assert.equal(systemText(literal), "Record not found");
+  assert.equal(
+    systemText("执行失败 " + literal),
+    "Execution failed " + literal,
+  );
+  assert.equal(wakeText("human: 目标 #4 · " + literal), "Goal #4 · " + literal);
+  assert.equal(stepText({ kind: "answer", text: literal }), literal);
+  assert.equal(
+    stepText({ kind: "call", text: "bash" }, { command: literal }),
+    literal,
+  );
+  assert.equal(
+    stepText({ kind: "tool", text: "bash" }, { stdout: literal }),
+    literal,
+  );
+  const html = islandMarkers(
+    {
+      agents: [{ id: "a", name: literal, status: "idle" }],
+      assets: [],
+      examples: [],
+      environment: [],
+    },
+    { esc: String, statuses: { idle: "Idle" } },
+  );
+  assert.match(html, /Explore the island/);
+  assert.match(html, /记录不存在 · Idle/);
+  assert.match(html, /data-cmd="agent:a"/);
+});
+
+test("replay shows public expressions and contacts once, without hiding failures", () => {
+  const events = [
+    ["wake", "clock: Wake requested"],
+    ["call", "express"],
+    ["expression", "检查待办"],
+    ["tool", "express"],
+    ["call", "contact_human"],
+    ["contact", "发送消息"],
+    ["tool", "contact_human"],
+    ["call", "express"],
+    ["warning", "express"],
+  ]
+    .map(([kind, text], id) => ({ agent: "root", kind, text, id }))
+    .reverse();
+  const [run] = stories({ events, agents: [{ id: "root" }] });
+  assert.deepEqual(
+    run.steps.map((e) => e.id),
+    [0, 2, 5, 7, 8],
+  );
+  assert.equal(stepText(run.steps[1]), "检查待办");
+  assert.equal(stepText(run.steps[2]), "发送消息");
+  assert.equal(stepName(run.steps[3]), "Share a thought");
+  assert.equal(events.length, 9);
 });

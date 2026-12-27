@@ -41,8 +41,8 @@ def run(url):
             pg.locator('[data-cmd="' + cmd + '"]:visible').first.click()
 
         def nav(key):
-            if key in ("goals", "board", "home", "chat"):
-                pg.locator('#bar a[href="#' + key + '"]').last.click()
+            if key == "home":
+                pg.locator("#bar .brand").click()
             else:
                 click("menu")
                 pg.locator('dialog a[href="#' + key + '"]').click()
@@ -53,19 +53,43 @@ def run(url):
             pg.locator("dialog").wait_for(state="hidden")
 
         pg.wait_for_selector(".hero")
-        assert len(pg.locator("nav a").all()) == 3
-        assert not any(
-            word in pg.locator("body").inner_text()
-            for word in ["Template", "模板", "Seed", "Tokens", "Native", "API"]
-        )
+        assert pg.locator("html").get_attribute("lang") == "en"
+        assert not pg.is_visible("#island-chat")
+        assert not pg.is_visible("nav") and not pg.is_visible("#progress")
+        assert pg.evaluate("document.documentElement.scrollHeight===innerHeight")
+        pg.click("#talk-open")
+        pg.fill("#direction", "draft across languages")
+        for code in ("es", "ja", "fr", "zh"):
+            click("language")
+            pg.locator('dialog [data-cmd="locale:' + code + '"]').click()
+            pg.wait_for_selector(
+                'html[lang="' + ("zh-CN" if code == "zh" else code) + '"] #island-chat'
+            )
+            assert pg.is_visible("#island-chat")
+            assert pg.input_value("#direction") == "draft across languages"
+        pg.reload()
+        pg.wait_for_selector('html[lang="zh-CN"] #talk-open')
+        pg.click("#talk-open")
+        pg.fill("#direction", "你好，Mimico")
+        pg.locator("#intention .send").click()
+        pg.wait_for_selector('#transcript .mine:has-text("你好，Mimico")')
+        pg.wait_for_selector('#transcript .bubble:has-text("已收到反馈")')
+        click("compose:goal")
         pg.fill("#direction", "在测试环境里核实目标保存")
-        pg.locator("#intention button").click()
+        pg.locator("#intention .send").click()
+        pg.wait_for_selector('#transcript .bubble:has-text("在测试环境里核实目标保存")')
+        pg.keyboard.press("Escape")
+        nav("goals")
         pg.wait_for_selector('[data-cmd="goalitem:1"]')
         click("goalitem:1")
         pg.wait_for_selector('dialog pre:has-text("已收到反馈")')
         click("status:1:done")
         pg.wait_for_selector("text=已完成")
+        nav("home")
+        pg.click("#talk-open")
         pg.fill("#direction", "保留草稿")
+        pg.keyboard.press("Escape")
+        nav("activity")
         pg.locator("button.watch").first.click()
         pg.wait_for_selector(".player")
         click("seek:1")
@@ -76,7 +100,10 @@ def run(url):
         pg.wait_for_selector("#editor textarea")
         click("close")
         click("exitplay")
+        nav("home")
+        pg.click("#talk-open")
         assert pg.locator("#direction").input_value() == "保留草稿"
+        pg.keyboard.press("Escape")
         nav("settings")
         assert "Template" not in pg.locator("body").inner_text()
         pg.locator("#advanced-settings>summary").click()
@@ -87,6 +114,10 @@ def run(url):
             click("example:" + key)
             pg.wait_for_selector('[data-cmd^="open:"]')
             pg.locator(".appcard").nth(idx).locator('.cover[data-cmd^="open:"]').click()
+            pg.wait_for_selector("#dashboard iframe")
+            assert "#board/" in pg.url and not pg.is_visible("dialog")
+            if key == "solar":
+                pg.reload()
             frame = pg.frame_locator("iframe")
             frame.locator("button").first.wait_for()
             pg.wait_for_function("!!document.querySelector('iframe')")
@@ -106,7 +137,8 @@ def run(url):
                 pg.locator("#board-note button.send").click()
                 pg.wait_for_selector('.updates:has-text("已收到反馈")')
                 assert frame.locator("button").first.is_visible()
-            click("close")
+            click("leaveboard")
+            pg.wait_for_selector('body[data-page="examples"]')
         click("workflow:solar")
         pg.locator("#editor button.primary").click()
         pg.wait_for_selector('dialog pre:has-text("推荐 8 kWh")')
@@ -177,6 +209,7 @@ def run(url):
                 "agents",
                 "tools",
                 "log",
+                "activity",
                 "examples",
                 "settings",
                 "chat",
@@ -202,7 +235,7 @@ def run(url):
         b.close()
         assert not errors, errors
         print(
-            "Dashboard, tools, chat, goals, agents, context and ten responsive routes OK"
+            "Dashboard, tools, chat, goals, agents, context and eleven responsive routes OK"
         )
 
 

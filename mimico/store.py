@@ -33,6 +33,7 @@ class Store:
                 id INTEGER PRIMARY KEY, agent TEXT, sender TEXT, text TEXT, ts REAL, goal_id INTEGER);
             CREATE TABLE IF NOT EXISTS events(
                 id INTEGER PRIMARY KEY, ts REAL, agent TEXT, kind TEXT, text TEXT, detail TEXT);
+            CREATE INDEX IF NOT EXISTS events_by_agent_kind ON events(agent, kind);
             CREATE TABLE IF NOT EXISTS versions(
                 id INTEGER PRIMARY KEY, ts REAL, name TEXT, kind TEXT, owner TEXT,
                 title TEXT, description TEXT, code TEXT, html TEXT, active INT DEFAULT 0);

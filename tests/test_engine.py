@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from mimico import sandbox
+from mimico import protocol, sandbox
 from mimico.api import create
 
 
@@ -52,6 +52,40 @@ class Playback:
         self.inputs.append(messages)
         item = self.script.pop(0)
         return {"role": "assistant", "content": item} if isinstance(item, str) else item
+
+
+class ConsoleToolTest(unittest.TestCase):
+    def test_root_only_and_payload_bounds(self):
+        tools = protocol.schema("root", False, [])
+        child = protocol.schema("child", True, [])
+        for name, length in (("contact_human", 16000), ("express", 80)):
+            protocol.check(tools, name, {"text": "字" * length})
+            with self.assertRaises(ValueError):
+                protocol.check(child, name, {"text": "Hi"})
+            for args in (
+                {},
+                {"text": " \t\n"},
+                {"text": "x" * (length + 1)},
+                {"text": "Hi", "category": "note"},
+            ):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    protocol.check(tools, name, args)
+        frame = "fA9" * 12
+        for n in (2, 8):
+            protocol.check(tools, "express", {"text": "Hi", "frames": [frame] * n})
+        for invalid in (
+            None,
+            frame,
+            [],
+            [frame],
+            [frame] * 9,
+            [frame, 17],
+            [frame, frame[:-1]],
+            [frame, frame + "\n"],
+            [frame, "g" * 36],
+        ):
+            with self.subTest(frames=invalid), self.assertRaises(ValueError):
+                protocol.check(tools, "express", {"text": "Hi", "frames": invalid})
 
 
 @unittest.skipUnless(sandbox.available(), "requires Linux bwrap sandbox")
@@ -109,6 +143,64 @@ class EngineTest(unittest.TestCase):
             for m in context["messages"]
             if m.get("role") == "tool" and m["tool_call_id"] in args
         ]
+
+    def test_console_contact_survives_answers_and_only_feedback_wakes_root(self):
+        self.assertIsNone(self.state()["contact"])
+        self.post("feedback", text="Review the draft")
+        first = self.cycle(
+            tool("contact_human", text="Which draft?"), "Waiting for your reply"
+        )
+        self.assertEqual(first["wakes"], 1)
+        self.assertFalse(self.engine.s.all("SELECT * FROM inbox"))
+        contact = self.state()["contact"]
+        self.assertEqual(set(contact), {"id", "agent", "ts", "text"})
+        self.assertEqual(contact["agent"], "root")
+        self.assertEqual(contact["text"], "Which draft?")
+        self.assertEqual(
+            self.receipts("call_contact_human"), [{"event_id": contact["id"]}]
+        )
+        with self.engine.s.db(True) as db:
+            self.engine.s.log("other", "contact", "Unrelated", db=db)
+            for _ in range(121):
+                self.engine.s.log("root", "answer", "Regular reply", db=db)
+        self.engine.close()
+        self.connect()
+        state = self.state()
+        self.assertTrue(all(e["kind"] == "answer" for e in state["events"]))
+        self.assertEqual(state["contact"], contact)
+        self.post("feedback", text="The April draft")
+        self.assertEqual(self.engine.s.agent("root")["status"], "queued")
+        second = self.cycle(tool("contact_human", text="Draft is ready"), "Done")
+        self.assertEqual(second["wakes"], 2)
+        self.assertIn("The April draft", self.model.inputs[-2][-1]["content"])
+        self.assertEqual(self.state()["contact"]["text"], "Draft is ready")
+
+    def test_expression_expiration_preserves_animation_in_history(self):
+        self.assertIsNone(self.state()["expression"])
+        frames = ["800" + "000" * 11, "000" * 11 + "001"]
+        self.post("wake")
+        self.cycle(
+            tool("express", text="Working", frames=frames),
+            tool("express", text="Invalid", frames=[frames[0]]),
+            "Done",
+        )
+        self.assertIn("error", self.receipts("call_express")[-1])
+        self.engine.s.log("other", "expression", "Other", {"frames": []})
+        expression = self.state()["expression"]
+        self.assertEqual(set(expression), {"id", "agent", "ts", "text", "frames"})
+        self.assertEqual(expression["agent"], "root")
+        self.assertEqual(expression["text"], "Working")
+        self.assertEqual(expression["frames"], frames)
+        with patch("mimico.api.time.time", return_value=expression["ts"] + 39):
+            self.assertEqual(self.state()["expression"], expression)
+        with patch("mimico.api.time.time", return_value=expression["ts"] + 40):
+            self.assertIsNone(self.state()["expression"])
+        event = self.client.get(f"/api/events/{expression['id']}").json()
+        self.assertEqual(event["kind"], "expression")
+        self.assertEqual(json.loads(event["detail"]), {"frames": frames})
+        self.post("wake")
+        self.cycle(tool("express", text="Thinking"), "Done")
+        self.assertEqual(self.state()["expression"]["frames"], [])
 
     def test_one_reply_is_visible_but_does_not_close_or_overwrite_other_goals(self):
         gid = self.post("goal", text="What is two plus two?")["id"]

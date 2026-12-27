@@ -7,6 +7,10 @@ def spec(name, description, /, **params):
     fields = {}
     required = []
     for k, v in params.items():
+        if isinstance(v, dict):
+            fields[k] = v
+            required.append(k)
+            continue
         if not v.endswith("?"):
             required.append(k)
         v = v.rstrip("?")
@@ -67,6 +71,25 @@ def schema(agent, team, catalog):
         ),
         spec("restore", "Restore a program version by id.", version="integer"),
     ]
+    if agent == "root":
+        contact = spec(
+            "contact_human",
+            "Send a note or question to the human. Replies arrive as feedback.",
+            text=dict(type="string", pattern=r"\S", maxLength=16000),
+        )
+        expression = spec(
+            "express",
+            "Show a short thought for 40s. Optional animation: 2–8 monochrome "
+            "12x12 frames, 36 hex digits each, 3 per row, MSB at top left.",
+            text=dict(type="string", pattern=r"\S", maxLength=80),
+        )
+        expression["function"]["parameters"]["properties"]["frames"] = dict(
+            type="array",
+            minItems=2,
+            maxItems=8,
+            items=dict(type="string", pattern="^[0-9a-fA-F]{36}$", maxLength=36),
+        )
+        items += [contact, expression]
     if catalog:
         items.append(
             spec(

@@ -124,17 +124,42 @@ def check():
         page.set_default_timeout(15000)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route("**/*", handle)
+        page.add_init_script(
+            "if(window===top)localStorage.setItem('mimico.language','zh')"
+        )
         page.goto("https://island.invalid/")
         page.wait_for_selector(".waypost")
         assert page.locator(".island-marker").count() == 1
         page.click(".waypost")
         assert "创建智能体" in page.inner_text("dialog")
         page.keyboard.press("Escape")
+        data["contact"] = {
+            "id": 3,
+            "ts": 3,
+            "agent": "root",
+            "text": "Need input <strong>!",
+        }
+        data["expression"] = {
+            "id": 4,
+            "text": "One moment",
+            "frames": ["abc" * 12, "f0f" * 12],
+        }
+        page.wait_for_selector("#talk-open.has-message")
+        page.wait_for_selector("#expression canvas")
+        assert "One moment" in page.inner_text("#expression")
+        page.click("#talk-open")
+        assert page.inner_text("#transcript").count("Need input <strong>!") == 1
+        assert not page.locator("#talk-open").evaluate(
+            "el=>el.classList.contains('has-message')"
+        )
         page.fill("#direction", "正在输入的目标")
         data = sample(1)
+        data["agents"][0]["status"] = "sleeping"
         page.wait_for_selector(".companion")
+        assert not page.is_visible("#expression")
         assert page.input_value("#direction") == "正在输入的目标"
         assert page.locator(".island-marker").count() == 4
+        page.keyboard.press("Escape")
         page.click(".companion")
         assert "核实用电量" in page.inner_text("dialog")
         page.keyboard.press("Escape")
@@ -147,7 +172,7 @@ def check():
             assert page.evaluate("document.documentElement.scrollWidth") == width
             page.evaluate("document.fonts.ready")
             assert page.evaluate("""() => [...document.querySelectorAll(
-              '.island-marker,.send,.spirit,.pulse-status')].every(el => {
+              '.island-marker,#talk-open,.spirit,#island-status')].every(el => {
                 const r=el.getBoundingClientRect();
                 return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
               })"""), width
@@ -163,10 +188,11 @@ def check():
         page.click('.island-entry[data-cmd="open:3"]')
         page.frame_locator("iframe").get_by_text("看板内容").wait_for()
         page.keyboard.press("Escape")
-        page.click(".watch")
         page.click('.island-marker[data-cmd="island:agents"]')
         assert page.locator("dialog .island-entry").count() == 12
         page.keyboard.press("Escape")
+        page.goto("https://island.invalid/#activity")
+        page.click(".watch")
         page.click('[data-cmd="seek:1"]')
         assert "已完成" in page.inner_text("#frame p")
         assert not errors, errors

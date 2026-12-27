@@ -36,14 +36,11 @@ body:not([data-page="home"]) {
 }
 nav,
 #right,
-.hints,
-.pulse-status,
 .playbar,
 .section-title,
 .meta,
 .quick,
 .note-row,
-.shelf-item,
 .intro,
 .notice {
   display: flex;
@@ -98,40 +95,18 @@ nav .active:after {
   color: #ffb285;
   font-size: 12px;
 }
-body:not([data-page="home"]) #view,
-.stage,
-.digest {
+body:not([data-page="home"]) #view {
   width: var(--rail);
   margin: auto;
-}
-body:not([data-page="home"]) #view {
   padding: 42px 0 70px;
-}
-body[data-page="home"] #view {
-  margin-top: -82px;
 }
 .hero {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  --height: clamp(464px, 36.56vw, 675px);
-  height: var(--height);
-  --actor: calc(50% + min(22vw, 355px));
-  background: linear-gradient(
-    #0c0a1b,
-    #201340 35%,
-    #534077 60%,
-    #1d1326 92%,
-    var(--bg)
-  );
 }
 .scenery {
   position: absolute;
-  left: var(--actor);
-  transform: translateX(-72%);
-  top: 0;
-  height: 100%;
-  width: max(100%, calc(var(--height) * 2.735));
   background: url("art/valley.svg") center center/cover no-repeat;
   z-index: -3;
   image-rendering: pixelated;
@@ -143,26 +118,6 @@ body[data-page="home"] #view {
   inset: 0;
   pointer-events: none;
   z-index: -2;
-}
-.hero:before {
-  background: linear-gradient(
-    to right,
-    #100c20c9,
-    #130d27c4 19%,
-    #150d29bb 33%,
-    #160c2977 46%,
-    #180c2600 63%
-  );
-}
-.hero:after {
-  background: linear-gradient(
-    #0b0918cc 0%,
-    #0e0c1605 24%,
-    transparent 63%,
-    #130c260d 75%,
-    #110c20b0 89%,
-    var(--bg) 100%
-  );
 }
 .stars i {
   position: absolute;
@@ -296,59 +251,13 @@ body[data-page="home"] #view {
   letter-spacing: 3px;
   text-shadow: 0 2px 4px #361637;
 }
-.stage {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  padding-top: 46px;
-  box-sizing: border-box;
-}
-.focus {
-  width: 49%;
-  max-width: 540px;
-  position: relative;
-}
-.pulse-status,
 .glass,
 .story-link,
-.shelf-item,
 .cover {
   background: none;
   border: none;
   border-radius: 0;
   padding: 0;
-}
-.pulse-status {
-  font-size: 14px;
-  font-weight: 500;
-  color: #e5e1f9;
-  gap: 10px;
-  line-height: 26px;
-}
-.pulse-status .dot {
-  color: var(--tint);
-  box-shadow: 0 0 10px #bbff44b0;
-}
-.pulse-status.danger .dot {
-  color: var(--red);
-}
-.pulse-status.orange .dot {
-  color: var(--orange);
-}
-.pulse-status svg {
-  color: #af9ecb;
-  transition: transform 0.2s;
-}
-.pulse-status:hover svg {
-  transform: translateY(2px);
-}
-.hero h1 {
-  font-size: clamp(32px, 3.4vw, 52px);
-  font-weight: 610;
-  line-height: 1.35;
-  letter-spacing: 0.015em;
-  margin: 13px 0 26px;
-  color: #fffcf8;
 }
 #intention {
   border-radius: 18px;
@@ -395,13 +304,6 @@ body[data-page="home"] #view {
   color: #b6aec8;
   opacity: 1;
 }
-.hints {
-  gap: 22px;
-  margin-top: 19px;
-  flex-wrap: wrap;
-  color: #c5bedb;
-  font-size: 13px;
-}
 .glass {
   color: #d5cde4;
   font-size: 13px;
@@ -409,17 +311,9 @@ body[data-page="home"] #view {
   line-height: 26px;
 }
 .glass:hover,
-.pulse-status:hover,
 .story-link:hover {
   background: none;
   color: var(--tint);
-}
-.digest {
-  display: grid;
-  grid-template-columns: minmax(0, 1.37fr) minmax(0, 1fr);
-  gap: 7.3%;
-  margin-top: 20px;
-  padding-bottom: 80px;
 }
 .section-title {
   justify-content: space-between;
@@ -493,52 +387,12 @@ body[data-page="home"] #view {
   fill: #c9b4ff;
   color: #c9b4ff;
 }
-.shelf {
-  display: grid;
-  gap: 14px;
-}
-.shelf-item {
-  width: 100%;
-  justify-content: flex-start;
-  text-align: left;
-  gap: 17px;
-  white-space: normal;
-  min-width: 0;
-}
-.shelf-item strong {
-  display: block;
-  font-size: 15px;
-  font-weight: 560;
-}
-.shelf-item small {
-  display: block;
-  margin-top: 4px;
-  font-weight: 400;
-}
-.shelf-item svg {
-  color: #8c85a7;
-  margin-right: 5px;
-}
-.shelf-item:hover {
-  background: none;
-  color: var(--tint);
-}
-.shelf-item:hover svg {
-  color: var(--tint);
-}
 .landscape {
   width: 100%;
   height: 100%;
   object-fit: cover;
   image-rendering: pixelated;
 }
-.shelf-item .landscape {
-  width: 107px;
-  height: 60px;
-  border-radius: 10px;
-  outline: 1px solid #bbaeec23;
-}
-.shelf-item:hover img,
 .cover:hover img {
   filter: brightness(1.2);
 }
@@ -696,15 +550,6 @@ form .fold summary,
   color: var(--tint);
 }
 @media (min-width: 1610px) {
-  .hero {
-    background: linear-gradient(
-      #0c0a1b,
-      #1e143b 30%,
-      #502b76 61%,
-      #573873 76%,
-      var(--bg) 98%
-    );
-  }
   .scenery {
     width: calc(var(--height) * 2.735);
     mask-image: linear-gradient(
@@ -719,22 +564,6 @@ form .fold summary,
 @media (max-width: 980px) {
   :root {
     --rail: 90vw;
-  }
-  .digest {
-    gap: 6%;
-  }
-  .shelf-item {
-    gap: 11px;
-  }
-  .shelf-item .landscape {
-    width: 86px;
-    height: 50px;
-  }
-  .focus {
-    width: 53%;
-  }
-  .hero {
-    --actor: 76%;
   }
 }
 @media (max-width: 760px) {
@@ -766,51 +595,6 @@ form .fold summary,
     top: 60px;
     left: 12px;
   }
-  body[data-page="home"] #view {
-    margin-top: -65px;
-  }
-  .hero {
-    --height: 365px;
-    --actor: 55%;
-    height: auto;
-    padding-top: 272px;
-  }
-  .stage {
-    height: auto;
-    padding: 0 0 10px;
-  }
-  .scenery {
-    height: var(--height);
-    width: calc(var(--height) * 2.735);
-    transform: translateX(-72%);
-    top: -22px;
-  }
-  .spirit {
-    top: 135px;
-  }
-  .hero:before {
-    background: none;
-  }
-  .hero:after {
-    background: linear-gradient(
-      #09092099,
-      transparent 110px,
-      transparent 174px,
-      #0e0c181c 209px,
-      #0e0c18 317px
-    );
-  }
-  .hero {
-    background: var(--bg);
-  }
-  .focus {
-    width: 100%;
-    max-width: none;
-  }
-  .hero h1 {
-    font-size: 29px;
-    margin: 4px 0 17px;
-  }
   #intention {
     padding: 9px 9px 9px 15px;
     border-radius: 15px;
@@ -822,16 +606,6 @@ form .fold summary,
     width: 39px;
     height: 39px;
   }
-  .digest {
-    margin-top: 25px;
-    display: flex;
-    flex-direction: column;
-    gap: 32px;
-  }
-  .hints {
-    margin-top: 13px;
-    gap: 10px 16px;
-  }
   .entry {
     padding: 18px;
   }
@@ -840,10 +614,6 @@ form .fold summary,
   }
   .section-title h2 {
     font-size: 19px;
-  }
-  .shelf-item .landscape {
-    width: 100px;
-    height: 54px;
   }
   .player {
     padding: 15px;

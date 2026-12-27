@@ -1,4 +1,4 @@
-import {localHistory} from "./history.mjs";
+import { localHistory } from "./history.mjs";
 // A single warm Qwen3 instance. Avoid spinning at cross-vCPU barriers on
 // shared hosts; keep the common instruction prefix for llama.cpp KV reuse.
 import {
@@ -84,8 +84,10 @@ function build(messages, tools, prefixOnly) {
     }),
   );
   const descriptions = tools
-    .filter((t) => t.function.name === "invoke")
-    .map((t) => t.function.description)
+    .filter((t) =>
+      ["invoke", "contact_human", "express"].includes(t.function.name),
+    )
+    .map((t) => t.function.name + " " + t.function.description)
     .join(" ");
   const instructions = tools.length
     ? "\n# Tools\n<tools>\n" +

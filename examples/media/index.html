@@ -282,7 +282,7 @@
       <span id="formError" role="alert"></span>
       <div class="actions">
         <button type="button" class="alt" id="cancel">取消</button
-        ><button>发布到模拟账号</button>
+        ><button type="button" id="publish">发布到模拟账号</button>
       </div>
     </form>
   </dialog>
@@ -372,8 +372,14 @@
     };
     $("cancel").onclick = () => $("editor").close();
     $("dismiss").onclick = () => $("summary").close();
-    $("form").onsubmit = async (e) => {
-      e.preventDefault();
+    $("title").onkeydown = (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        $("publish").click();
+      }
+    };
+    $("publish").onclick = async () => {
+      if (!$("form").reportValidity()) return;
       if (
         await call({
           op: "publish",

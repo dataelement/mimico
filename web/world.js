@@ -1,3 +1,5 @@
+import { t, lang } from "./i18n.js";
+
 // Derive the island from the current inventory. Never count inactive versions
 // or replay previous events to invent buildings that no longer exist.
 export function islandInventory({ agents, assets, examples, environment }) {
@@ -23,11 +25,16 @@ export function islandInventory({ agents, assets, examples, environment }) {
 }
 
 export const locations = {
-  all: "Mimico 的浮岛",
-  agents: "岛上的伙伴",
-  tools: "工具工坊",
-  apps: "看板观测站",
+  all: t("Mimico 的浮岛"),
+  agents: t("岛上的伙伴"),
+  tools: t("工具工坊"),
+  apps: t("看板观测站"),
 };
+
+const customTools = (n) =>
+  n === 1 ? t("1 件自建工具") : t("{0} 件自建工具", n);
+const externalTools = (n) =>
+  n === 1 ? t("1 个外部接口") : t("{0} 个外部接口", n);
 
 // Position from the island's centre in the same pixel grid as art/valley.svg.
 // Retain a predictable number of hit targets even with a large inventory.
@@ -43,20 +50,20 @@ export function islandMarkers(state, { esc, statuses }) {
     </button>`;
   }
 
-  let html = marker("waypost", "waypost", -74, "探索浮岛", "island:all");
+  let html = marker("waypost", "waypost", -74, t("探索浮岛"), "island:all");
   const total = tools.length + environment.length;
   if (total) {
     const label = [
-      tools.length && `${tools.length} 件自建工具`,
-      environment.length && `${environment.length} 个外部接口`,
+      tools.length && customTools(tools.length),
+      environment.length && externalTools(environment.length),
     ]
       .filter(Boolean)
-      .join("、");
+      .join(["zh", "ja"].includes(lang) ? "、" : ", ");
     html += marker(
       "workshop",
       "workshop",
       -56,
-      "工具工坊 · " + label,
+      locations.tools + " · " + label,
       "island:tools",
       total > 1 ? total : "",
     );
@@ -70,7 +77,7 @@ export function islandMarkers(state, { esc, statuses }) {
       asleep ? "rest" : "avatar",
       slots[index],
       grouped
-        ? `查看全部 ${agents.length} 个伙伴`
+        ? t("查看全部 {0} 个伙伴", agents.length)
         : a.name + " · " + (statuses[a.status] || a.status),
       grouped ? "island:agents" : "agent:" + a.id,
       grouped ? "+" + (agents.length - slots.length) : "",
@@ -82,8 +89,9 @@ export function islandMarkers(state, { esc, statuses }) {
       "observatory",
       "observatory",
       56,
-      "看板观测站 · " +
-        (apps.length === 1 ? apps[0].title : apps.length + " 张看板"),
+      locations.apps +
+        " · " +
+        (apps.length === 1 ? apps[0].title : t("{0} 张看板", apps.length)),
       "island:apps",
       apps.length > 1 ? apps.length : "",
     );
@@ -102,12 +110,12 @@ export function islandDirectory(state, section, { esc, badge, btn, ic }) {
 
   function assetEntry(a) {
     const count = versions.get(a.name);
-    const history = count > 1 ? " · 共 " + count + " 个版本" : "";
-    const info = a.name + " · 当前 v" + a.id + history;
+    const history = count > 1 ? " · " + t("共 {0} 个版本", count) : "";
+    const info = a.name + " · " + t("当前 v{0}", a.id) + history;
     if (a.kind === "tool")
       return entry("version:" + a.id, a.title, info, ic("tools"));
     return `<div class="island-board">${entry("open:" + a.id, a.title, info, ic("goto"))}
-      ${btn("版本", "version:" + a.id, "tiny", "code")}</div>`;
+      ${btn(t("版本"), "version:" + a.id, "tiny", "code")}</div>`;
   }
 
   function group(key, sprite, explanation, content, action) {
@@ -122,37 +130,43 @@ export function islandDirectory(state, section, { esc, badge, btn, ic }) {
     group(
       "agents",
       "avatar",
-      agents.length
-        ? agents.length + " 个伙伴在岛上"
-        : "创建智能体，岛上会多一位伙伴。",
+      !agents.length
+        ? t("创建智能体，岛上会多一位伙伴。")
+        : agents.length === 1
+          ? t("1 个伙伴在岛上")
+          : t("{0} 个伙伴在岛上", agents.length),
       agents
         .map((a) => entry("agent:" + a.id, a.name, a.runtime, badge(a.status)))
         .join(""),
-      btn("创建", "spawn", "tiny", "plus"),
+      btn(t("创建"), "spawn", "tiny", "plus"),
     ) +
     group(
       "tools",
       "workshop",
       tools.length || environment.length
-        ? `${tools.length} 件自建工具 · ${environment.length} 个外部接口`
-        : "发布工具或接入环境接口后，工坊会亮起。",
+        ? customTools(tools.length) + " · " + externalTools(environment.length)
+        : t("发布工具或接入外部接口后，工坊会亮起。"),
       tools.map(assetEntry).join("") +
         environment
           .map(
             (a) => `<details class="island-external">
-        <summary>${esc(a.name)} <small>外部接口</small></summary>
+        <summary>${esc(a.name)} <small>${t("外部接口")}</small></summary>
         <p class="sub">${esc(a.description)}</p></details>`,
           )
           .join(""),
-      btn("新工具", "newtool", "tiny", "plus"),
+      btn(t("新工具"), "newtool", "tiny", "plus"),
     ) +
     group(
       "apps",
       "observatory",
-      apps.length ? apps.length + " 张自建看板" : "发布自建看板，点亮观测站。",
+      !apps.length
+        ? t("发布自建看板，点亮观测站。")
+        : apps.length === 1
+          ? t("1 张自建看板")
+          : t("{0} 张自建看板", apps.length),
       apps.map(assetEntry).join(""),
-      btn("新看板", "newapp", "tiny", "plus"),
+      btn(t("新看板"), "newapp", "tiny", "plus"),
     ) +
-    '<p class="island-note">浮岛只展示当前成员与能力，示例和已停止的伙伴不计入。</p>'
+    `<p class="island-note">${t("浮岛只展示当前成员与能力，示例和已停止的伙伴不计入。")}</p>`
   );
 }

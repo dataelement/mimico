@@ -76,10 +76,29 @@ def create(home=None, model=None):
     async def missing(req, e):
         return JSONResponse({"detail": "记录不存在"}, 404)
 
+    def latest(kind, now):
+        rows = s.all(
+            "SELECT id,ts,agent,text,detail FROM events WHERE agent='root' AND kind=? "
+            "ORDER BY id DESC LIMIT 1",
+            kind,
+        )
+        if not rows:
+            return None
+        event = rows[0]
+        detail = event.pop("detail")
+        if kind == "expression":
+            if now - event["ts"] >= 40:
+                return None
+            event["frames"] = json.loads(detail or "{}").get("frames", [])
+        return event
+
     @app.get("/api/state")
     def state():
+        now = time.time()
         return dict(
-            time=time.time(),
+            time=now,
+            contact=latest("contact", now),
+            expression=latest("expression", now),
             model=getattr(engine.model, "model", None),
             harness=engine.dsh,
             templates=templates(),

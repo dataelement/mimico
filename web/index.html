@@ -1,37 +1,39 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+    />
     <meta name="theme-color" content="#0c0a1b" />
     <title>Mimico</title>
     <link rel="icon" href="art/avatar.svg" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="scene.css" />
     <link rel="stylesheet" href="world.css" />
+    <link rel="stylesheet" href="home.css" />
   </head>
   <body>
     <header id="bar">
-      <a href="#home" class="brand" aria-label="Mimico 首页"
-        ><img alt="mimico" src="art/wordmark.svg"
-      /></a>
-      <nav aria-label="主导航">
-        <a href="#home">此刻</a>
-        <a href="#goals">目标</a>
-        <a href="#board">看板</a>
-      </nav>
+      <div class="identity">
+        <a href="#home" class="brand" aria-label="Mimico home"
+          ><img alt="mimico" src="art/wordmark.svg"
+        /></a>
+        <button id="island-status" data-cmd="statusmenu" class="ghost"></button>
+      </div>
+      <nav aria-label="Navigation"></nav>
       <div id="right">
         <span id="network" role="status"></span>
-        <a href="#chat" class="round" aria-label="对话" title="对话"></a>
         <button
           class="round"
-          aria-label="更多"
-          title="更多 (Ctrl / ⌘ + K)"
-          data-cmd="menu"
+          aria-label="Language"
+          data-cmd="language"
         ></button>
+        <button class="round" aria-label="More" data-cmd="menu"></button>
       </div>
     </header>
-    <main id="view"><div class="loading">正在连接 Mimico…</div></main>
+    <main id="view"><div class="loading" role="status"></div></main>
     <dialog aria-labelledby="dialog-title"><div id="modal"></div></dialog>
     <div role="status" id="toast"></div>
     <script type="module" src="app.js"></script>
