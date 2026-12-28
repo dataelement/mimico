@@ -12,9 +12,14 @@
 
 <p align="center"><strong>English</strong>&thinsp;·&thinsp;<a href="README.zh-CN.md">简体中文</a>&thinsp;·&thinsp;<a href="README.ja.md">日本語</a>&thinsp;·&thinsp;<a href="README.es.md">Español</a>&thinsp;·&thinsp;<a href="README.fr.md">Français</a></p>
 
-![Mimico looks across the gap, builds a pair of wings, and flies to the higher island.](docs/assets/flight.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/flight.png" />
+    <img src="docs/assets/three-ways.gif" width="100%" alt="Mimico reaches the same flower three ways. It builds wings, walks across a bridge it made, and rides a flying whale." />
+  </picture>
+</p>
 
-Mimico is an agent that explores recursive self-improvement (RSI). Give it a goal and the tools to get started. It can rewrite its plugins, build new tools, create other agents, and decide when to wake up next. It can even build a dashboard so you can judge for yourself whether its changes helped.
+You pick the destination. Mimico finds a way across. Give this AI agent a goal and a few tools, and it can build new tools, rewrite its plugins, or create other agents to help. We use Mimico to explore recursive self-improvement (RSI). It can even build a dashboard so you can judge for yourself whether its changes helped.
 
 [How we design Mimico](docs/design.md)
 

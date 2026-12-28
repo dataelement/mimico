@@ -12,9 +12,14 @@
 
 <p align="center"><a href="README.md">English</a>&thinsp;·&thinsp;<a href="README.zh-CN.md">简体中文</a>&thinsp;·&thinsp;<a href="README.ja.md">日本語</a>&thinsp;·&thinsp;<a href="README.es.md">Español</a>&thinsp;·&thinsp;<strong>Français</strong></p>
 
-![Mimico observe l’île en hauteur, fabrique ses propres ailes et s’envole pour la rejoindre.](docs/assets/flight.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/flight.png" />
+    <img src="docs/assets/three-ways.gif" width="100%" alt="Pour rejoindre la même fleur, Mimico se fabrique des ailes, construit un pont ou demande à une baleine volante de le transporter." />
+  </picture>
+</p>
 
-Mimico est un agent qui explore l’auto-amélioration récursive (RSI, pour *recursive self-improvement*). Il peut réécrire ses plugins, concevoir des outils, programmer son prochain réveil, créer d’autres agents et vous présenter ses résultats dans des applications qu’il développe lui-même. Pour savoir si une modification l’aide à mieux accomplir sa tâche, il faut en observer les effets sur le terrain.
+Vous choisissez la destination. Mimico trouve le chemin. Donnez à cet agent d’IA un objectif et quelques outils pour commencer. Il peut en concevoir de nouveaux, réécrire ses plugins ou créer d’autres agents pour l’aider. Avec Mimico, nous explorons l’auto-amélioration récursive (RSI, pour *recursive self-improvement*). Il peut même créer un tableau de bord pour vous permettre de juger par vous-même des effets de ses modifications.
 
 [Principes de conception de Mimico (en anglais)](docs/design.md) · [Version en chinois simplifié](docs/design.zh-CN.md)
 

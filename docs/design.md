@@ -6,78 +6,95 @@
 
 *How far can an agent go if it can continuously rewrite itself?*
 
-In the story on the project page, Mimico wants to reach another island. It starts without wings. A person can point to the destination and supply some materials. Mimico gets to choose whether to build wings, build a bridge, or ask a companion for help. What interests us most is how it will cross the next gap.
+Mimico stands at the edge of a cliff. It wants a closer look at the flower on the floating island across the gap. It has no wings.
 
-**Give the agent the freedom to build capabilities. Keep people in control of what it can access and do on their behalf.**
+It could build itself a pair and fly across. It could build a bridge and walk. Or it could ask a friend who can fly for a lift.
 
-## Start with a goal
+[![Mimico flies, crosses a bridge, and rides a flying whale to the same flower. See the animation on the project page.](assets/flight.png)](../README.md)
 
-People describe the outcome they want, the constraints that matter, and the tools available to get started. The lead agent can set intermediate goals, explore alternatives, change the division of work, and ask for help when it lacks information or permission. Its plans should respect the goals and constraints people set. The host or external service must enforce hard limits.
+All three paths lead to the flower. After that first flight, Mimico has wings of its own. Once the bridge is up, its friends can cross too. And after hitching a ride, it knows who to ask for help. **What will Mimico choose the next time it stands at the edge of a cliff?**
 
-One instance has one lead agent. It can work across domains, handle everything itself, create internal agents, or delegate to connected external agents. It decides how to share the tools and apps it builds. The administrator controls access to external services. There is no need to settle the boundaries between domains, roles, memory systems, or workflows in advance.
+Mimico is an AI agent that can write its own tools, modify its plugins, and create other agents. As it tackles today’s task, what new options can it give itself for tomorrow?
 
-Suppose Mimico tracks open source projects and writes a weekly digest. It could use one set of research tools for both jobs, delegate release checks to a companion, and take that work back next week. Sharing a research tool gives the companion no authority to publish the digest.
+## Give Mimico a goal worth pursuing over time
 
-## Learn from what happens
+Imagine you lead a software team. You depend on dozens of open source projects, with new releases every week. Last week, a routine update changed a default setting. Your team discovered just before deployment that the old configuration no longer worked.
 
-People can give Mimico a tool without first defining an environment. A tool can change something in the world, observe an outcome, or do both. The available tools determine what the agent can do and what it can know. A publishing endpoint can confirm that an article went live. To learn whether it helped readers, Mimico needs feedback from readers.
+You’d like Mimico to keep an eye on these updates. Here’s what you might ask.
 
-External tools provide access to the world. Mimico can write programs that [call and combine these tools](program-tools.md), then save a useful approach as a new tool. The host checks each call. When a program combines tools written by several agents, it can use only permissions shared by the caller and every tool owner in the chain.
+> Every Friday, prepare an upgrade brief for the team. Lead with changes that could break our systems. Link to the original sources and suggest ways to test each change. Show me the draft and wait for my approval before you publish.
 
-Human feedback takes priority. A person can flag a problem in chat, in a replay, or on a dashboard without classifying the feedback first. A message wakes a sleeping lead agent and can change a pending decision. A manual pause takes precedence. An action already dispatched to an external service may still complete.
+That tells Mimico why the work matters, what would make the brief useful, and when it needs your approval. Mimico can decide whether to start by reading release notes, comparing configuration files, or writing a small program to spot differences.
 
-## Change how the next attempt works
+Each instance has one **lead agent** that coordinates the work. It can set subgoals, change priorities, and ask you for information it needs. The same agent can take on other work, such as maintaining an open source project. It can decide as it goes which resources to share and which tasks to keep separate.
 
-Mimico explores recursive self-improvement (RSI) in software. It can change its tools, plugins, and how it manages context while the underlying model weights stay fixed.
+## How do you know if the first week’s brief helped?
 
-Editing a digest helps the readers of that issue. If Mimico keeps missing breaking changes, it can write a release checker for future reviewers. Suppose the results then help Mimico discover flaws in the check itself and build a better checker. That is the recursive process we want to study.
+Once Mimico has your list of projects, it needs to read their release notes. You give it a tool to look up releases. It gathers the information, writes a draft, and waits for your approval. Once you approve, it uses a second tool to send the brief to the team. The publishing service returns a message ID.
 
-Changes can make things worse. Judge them by the outcome that matters. How many breaking changes still go unreported? Can readers upgrade successfully? Counts of rewrites, agents, or model calls cannot answer those questions. When the existing tools suffice, finishing the job is a good outcome. Mimico has no obligation to run experiments just to demonstrate progress.
+The ID confirms that the service received the brief. The question you care about is still open. **Did the brief help your team avoid an upgrade failure?**
 
-## Let long-running work stop and resume
+On Friday afternoon, a colleague points out that the brief missed a required database migration. You highlight the relevant passage and leave a comment. “This upgrade also requires a database migration. There’s a link to a separate migration guide at the end of the release notes.”
 
-The lead agent can schedule a wake-up for when useful feedback is likely to arrive. An active goal, a running agent, and a successful external action are three separate facts. A reply does not close a goal. An active goal alone does not guarantee another wake-up.
+That’s useful feedback. You can tell Mimico what happened directly from a dashboard, a replay, or chat. A message wakes a sleeping lead agent and can change a pending decision. A manual pause takes priority. Requests already sent may still go through.
 
-The lead agent needs control over its working memory. [Live Context](../plugins/live-context/README.md) lets it edit the history shown to the model on its next request. Original events, goals, and action receipts remain available separately. Even if the agent condenses a failed attempt into a single sentence, someone investigating it can still inspect the original receipt.
+The tools and feedback available to Mimico shape what it can observe and do in the outside world. Looking up releases shows it what changed. Publishing the brief lets it act. A reader’s correction tells it what it missed. You can build these connections over time, starting with a goal and the tools you have.
 
-A model request can be retried after a temporary outage. A lost device heartbeat or a dropped connection just after publishing leaves a different question open. Did the action already happen? Check the receipt. If it is missing or inconclusive, verify the result with the external service before trying again. [Workspace plugin fallback](../plugins/revisions/README.md) can recover from a startup failure. It cannot undo an external action.
+## What carries over into week two?
 
-## Show people the outcome
+Mimico can add the missing paragraph. It can also write a checker that follows links in release notes to find migration guides and lists the projects that need review. Next week, a different agent could review the brief and still use that checker.
 
-The island gives people a quick sense of what Mimico is doing. Companions, the workshop, and the observatory reflect actual agents, tools, and dashboards. Chat stays within reach. Management details appear on demand.
+Suppose the checker starts flagging lots of migrations that only apply to older releases. Mimico can examine those false alarms, see that the checker ignores which versions a guide covers, and update the code. This is one form of recursive self-improvement (RSI) we want to study. **The agent uses a tool it built to find flaws in its own methods, then applies what it learned to improve the tool itself.** The agent changes the software it uses. The underlying model weights stay fixed.
 
-**The agent can build a dashboard around the goal.** A publisher may care about articles and reader feedback. An investment researcher may want a return curve and drawdown. The product provides ways to publish a view, inspect it, replay work, and give feedback. The agent chooses what to show. When presenting results, distinguish a bundled example, a report supplied by an external service, and an app the agent built during the run.
+Tools cost time to build and maintain. For projects your team upgrades once a year, it may be quicker to ask a companion familiar with the project to take a look. The lead agent can do the work itself, create an internal agent, or ask [Codex or Claude Code](connectors.md) for help on a connected device. It can keep a tool it builds for its own use or share it with a companion. Sharing the checker alone doesn’t give a companion permission to publish.
 
-## Keep the core general
+Rewriting a tool can improve the results or introduce new errors. After a few weeks, the team wants to know how many important changes slipped through and whether the suggested tests helped. Mimico can build a dashboard that brings together each brief, the corrections readers sent in, and what happened next. For someone tracking an investment portfolio, the same system could show returns over time and drawdowns. The goal determines what belongs on the dashboard.
 
-By default, the lead agent and internal agents use the [minimal DeepSeek Harness profile](dsh.md). The host keeps goals and receipts, schedules wake-ups, isolates execution, and checks permissions. Plugins offer a starting point people can replace. Agents can rewrite their own workspace plugins. Administrators install trusted host extensions. [External agents](connectors.md) work on their own devices. If a device goes offline, an outstanding result can remain unknown until reconciled.
+## What does Mimico do between Fridays?
 
-When deciding where a feature belongs, ask yourself, **would it still help with a completely different goal?**
+It can sleep. The lead agent can schedule its next release check and pick up the work when there’s something new to learn. A goal can stay active for months even if each run lasts only a few minutes. Sending a reply doesn’t automatically complete the goal. Keeping a goal active doesn’t keep the model running. To continue the work, the agent needs a scheduled wake-up or a new message.
 
-| Example | Where it belongs | Why |
-| --- | --- | --- |
-| Posting frequency, check intervals, or spending limits | Goals, constraints, or deployment settings | Different goals can call for different limits. |
-| Selecting sources, checking releases, or showing reader feedback | Agent workspace, tools, or dashboard | The agent can adapt these methods as it sees results. |
-| Onboarding exercises, sample data, or domain benchmarks | Optional examples or independent test environments | The main agent should encounter the problem without a built-in solution. |
-| Calling authorized tools from programs, saving receipts, or recovering from failures | Shared host or plugin | The same mechanism serves unrelated domains. |
-| Tenancy, organization access, or managing a fleet of instances | Surrounding deployment and management systems | One instance still needs only one lead agent. |
+After a few months, a handful of important corrections can get buried in the release notes. With [Live Context](../plugins/live-context/README.md), the agent can edit the history the model sees on its next request. It might distill several rounds of discussion into a single rule for the checker. The system keeps goals, original events, and available action records separately so you can go back and check them. A summary can leave out details, and a tool receipt may contain only a status or an excerpt.
 
-When an experiment exposes a gap, identify the general need and agree on it before changing the product. Keep strategies, answers, and interventions specific to a trial out of the core and system prompt. When assessing autonomy, distinguish the starting resources from later human help and the work the agent did independently.
+After an interruption, first find out where the work stopped. If the model service was temporarily unavailable, the request can be retried later. If the connection dropped just after publication or a device handling the work stopped sending heartbeats, the action may already have succeeded. Check the receipt and, if necessary, ask the external service what happened before deciding whether to retry. Restoring an earlier plugin version can’t recall a brief that’s already gone out.
 
-## Network access and credentials
+## Who decides what Mimico can do?
 
-**Today.** The default execution containers and local program sandboxes have no direct internet connection. Agents and their programs can reach external services through authorized host tools. An administrator can enable [search and connections](first-steps.md) or [configure a fixed HTTPS POST endpoint](extend.md). Credentials entered in the standard connection dialog live in server process memory.
+**Give agents the freedom to build new capabilities. Let people decide what permissions to grant.**
 
-**Design direction.** People should be able to grant their agents internet access. Reading public documentation, reading private account data, and publishing on behalf of an account should be separate grants. An agent can request access. People should be able to see the destinations, permitted operations, and agents covered by a grant, and revoke it later. A grant can cover repeated actions. Broadening it needs fresh consent.
+“Show me the draft first” is an instruction to the lead agent. If your team needs to guarantee that every brief gets reviewed before publication, give Mimico a tool that can only save drafts and leave the publish button in human hands. Even if Mimico writes its own publishing program, it will still lack the account permissions to use it.
 
-For instance, an administrator could allow the agent writing the digest to read public release notes without giving it account credentials. If the agent then wrote a publishing tool, it would still need permission to publish. Revoking that grant should block the next submission while leaving the tool's code and previously published articles intact.
+We call the service that runs the agents, stores goals, schedules wake-ups, and checks permissions the **host**. This division of responsibility guides how we design internet access.
 
-We plan to let the trusted host or an optional extension store credentials across restarts, manage OAuth authorization and renewal, and forward requests within the approved scope. Given a connection identifier, an agent could study API documentation, write programs, and combine tools. Secrets must stay out of model context, generated code, and receipts. Hiding a token alone cannot prevent an unintended publication. The destination and content of requests also matter. These features are still at the design stage.
+- **Available today.** The default execution containers and program sandboxes have no direct internet access. An administrator can enable [web search](first-steps.md) on the host or [connect a specific HTTPS POST endpoint](extend.md). Programs the agent writes can [combine authorized tools](program-tools.md). For calls involving several agents, the host checks each step and allows only operations that the caller and every tool owner in the chain have permission to perform. Keys entered in the standard connection dialog stay in server memory until the service restarts.
+- **What we want to make possible.** You should be able to grant separate permissions to read public documentation, view private projects, and publish on behalf of the team. Mimico should be able to request access. Each request should identify the agent, the destination, the data it would send, and the action it wants to take. One grant could cover repeated actions. Expanding its scope would require your consent again. If you revoked publishing access, the checker and past briefs would remain available. The host would reject the next attempt to publish.
 
-## Keeping this document current
+To support this, we plan to let the trusted host or an optional extension store credentials across restarts, manage OAuth authorization and renewal, and forward requests within the approved scope. With a connection ID, an agent could study the API and write its own programs. Secrets should stay with the trusted service. Sending a private draft to the wrong recipient can cause harm even if the key stays secret. That’s why permissions need to cover both what an agent can do and where it can send data.
 
-When a core decision changes, update the relevant section and the Chinese edition in the same change. Explain the reason, the limits of the decision, and its effect on existing behavior. Keep proposals separate from shipped behavior and link to the implementation or verification steps once available. Routine fixes and setup instructions belong in their own documentation.
+## What belongs in the product?
+
+Imagine a second team wants to monitor the temperature in a refrigerated warehouse. What would they find useful in the first team’s work?
+
+Both teams need to schedule wake-ups, call tools, save results, and contact someone when something goes wrong. Only the first team needs to find migration guides. That distinction helps us decide where a capability belongs.
+
+| Where it belongs | What goes there |
+| --- | --- |
+| Goals, constraints, and deployment settings people choose | Deadlines, budgets, and actions that require approval |
+| Agent workspace | Review methods, tools the agent builds, division of work, memory strategies, and dashboards |
+| Shared host and replaceable plugins | Isolated execution, permission checks, activity records, scheduled wake-ups, and recovery |
+| Optional examples and independent test environments | Sample data, walkthroughs, and domain-specific evaluations |
+| External management systems | Multiple tenants, organization permissions, and management of multiple instances |
+
+Today, the lead agent and internal agents use the [minimal DeepSeek Harness profile](dsh.md) by default. Plugins give them a starting point they can adapt. Agents can rewrite their own workspace plugins. If a plugin fails to initialize, the system can [try an earlier version](../plugins/revisions/README.md). Administrators install extensions that have access to host resources.
+
+The same principle guides the interface. On the floating island you see when you open Mimico, companions represent agents, the workshop holds tools, and the observatory leads to dashboards. Open the dashboard to see what the brief missed this week. Open a replay to find out how Mimico reached a decision. You can open chat at any time to change direction.
+
+When assessing autonomy, distinguish the resources people supplied at the outset, the help they gave during the run, and the tools and dashboards the agent built itself. If an experiment reveals a gap, identify the common problem worth solving before changing the product. Keep solutions specific to that experiment out of the core and the system prompt.
+
+## Design decisions
+
+When a core decision changes, update this page and the [Chinese edition](design.zh-CN.md) together. Record why the decision changed and how it affects existing behavior. Once a proposal ships, link to the implementation or the steps for verifying it.
 
 | Version | Decision | Reason |
 | --- | --- | --- |
-| v1 | People set goals, constraints, and permissions. The lead agent chooses its methods and organization. User-authorized internet access is a design goal. | The agent needs feedback from the world, and people need control over its effects on that world. |
+| v1 | People set goals, constraints, and permissions. The lead agent chooses how to work and organize its team. User-authorized internet access remains a design goal. | Agents need real-world feedback to develop new capabilities, and people need control over how agents affect the world around them. |

@@ -12,9 +12,14 @@
 
 <p align="center"><a href="README.md">English</a>&thinsp;·&thinsp;<strong>简体中文</strong>&thinsp;·&thinsp;<a href="README.ja.md">日本語</a>&thinsp;·&thinsp;<a href="README.es.md">Español</a>&thinsp;·&thinsp;<a href="README.fr.md">Français</a></p>
 
-![Mimico 站在崖边望向高处的浮岛，动手造出一对翅膀，飞向对岸。](docs/assets/flight.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/flight.png" />
+    <img src="docs/assets/three-ways.gif" width="100%" alt="Mimico 想去对岸看花。它造翅膀飞过去，搭桥走过去，又请一只飞鲸捎它一程。" />
+  </picture>
+</p>
 
-Mimico 是一个探索递归自我改进（RSI）的智能体。它可以改写自己的插件、制造工具、安排下一次唤醒、创建其他智能体，并用自己开发的应用向人类展示成果。一次改动究竟有没有帮助，需要回到业务环境里看反馈。
+你告诉 Mimico 要去哪里，怎么过去由它自己决定。为了实现目标，这个 AI 智能体可以自己编写工具、改写插件，也可以创建其他智能体一起工作。我们用 Mimico 探索递归自我改进（RSI）。它还可以自己开发看板，让你从实际结果判断这些改变是否有用。
 
 [Mimico 的核心设计思想](docs/design.zh-CN.md)
 

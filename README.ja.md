@@ -12,9 +12,14 @@
 
 <p align="center"><a href="README.md">English</a>&thinsp;·&thinsp;<a href="README.zh-CN.md">简体中文</a>&thinsp;·&thinsp;<strong>日本語</strong>&thinsp;·&thinsp;<a href="README.es.md">Español</a>&thinsp;·&thinsp;<a href="README.fr.md">Français</a></p>
 
-![崖の上で向こうの高い島を見上げる Mimico。自分で翼を作り、島へと飛び立ちます。](docs/assets/flight.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/flight.png" />
+    <img src="docs/assets/three-ways.gif" width="100%" alt="向こうの島の花を目指す Mimico。自分で翼を作って飛び、橋を架けて歩き、空飛ぶクジラにも乗せてもらいます。" />
+  </picture>
+</p>
 
-Mimico は、再帰的自己改善（RSI）の可能性を探るエージェントです。自分のプラグインを書き換え、ツールを作り、次に起動する時刻を決め、ほかのエージェントを作成できます。自作のアプリで成果をユーザーに見せることもできます。変更が実際に役立ったかどうかは、業務環境からのフィードバックをもとに判断します。
+行き先を決めるのはあなたです。そこへどうたどり着くかは Mimico が考えます。この AI エージェントに目標といくつかのツールを与えると、新しいツールを作ったり、プラグインを書き換えたり、ほかのエージェントを作って仕事を任せたりできます。私たちは Mimico を通じて再帰的自己改善（RSI）の可能性を探っています。変更が役に立ったかどうかをあなたが判断できるように、Mimico はダッシュボードも自分で作れます。
 
 [Mimico の設計思想（英語）](docs/design.md) · [簡体字中国語版](docs/design.zh-CN.md)
 
