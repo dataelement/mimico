@@ -499,6 +499,119 @@ iframe {
   background: #342c4c;
   justify-self: end;
 }
+#talk,
+#transcript {
+  grid-template-columns: minmax(0, 1fr);
+}
+.bubble > small {
+  display: block;
+  margin-bottom: 3px;
+}
+.bubble.mine > small {
+  color: #d6c9ec;
+}
+.bubble[data-delivery="unconfirmed"] > small {
+  color: #ffd2ac;
+}
+.bubble[data-delivery] button {
+  margin-left: 8px;
+  color: inherit;
+  text-decoration: underline;
+  padding: 2px 4px;
+}
+.bubble .markdown {
+  white-space: normal;
+  line-height: 1.65;
+}
+.markdown > * {
+  margin: 0;
+}
+.markdown > * + * {
+  margin-top: 0.75em;
+}
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.05em;
+  font-weight: 680;
+  letter-spacing: normal;
+  line-height: 1.4;
+}
+.markdown h1 {
+  font-size: 1.25em;
+}
+.markdown h2 {
+  font-size: 1.15em;
+}
+.markdown :is(ul, ol) {
+  padding-inline-start: 1.6em;
+  margin-bottom: 0;
+}
+.markdown li + li,
+.markdown li :is(ul, ol) {
+  margin-top: 0.25em;
+}
+.markdown li::marker {
+  color: var(--purple);
+}
+.markdown blockquote {
+  margin-inline: 0;
+  border-left: 3px solid var(--purple);
+  padding-left: 0.85em;
+  color: #ded7ef;
+}
+.markdown hr {
+  border: 0;
+  border-top: 1px solid #ffffff30;
+}
+.markdown a {
+  color: var(--cyan);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.markdown :not(pre) > code {
+  padding: 0.12em 0.33em;
+  border-radius: 4px;
+  background: #ffffff14;
+  color: #e1d4ff;
+  font: 0.92em var(--mono);
+}
+.markdown pre {
+  max-width: 100%;
+  white-space: pre;
+  word-break: normal;
+  padding: 12px;
+}
+.markdown-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid #ffffff24;
+}
+.markdown table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 0.94em;
+  line-height: 1.5;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.markdown :is(th, td) {
+  min-width: 6em;
+  padding: 7px 10px;
+  vertical-align: top;
+}
+.markdown th {
+  background: #ffffff10;
+  color: #e1d4ff;
+}
+.markdown td {
+  border-top: 1px solid #ffffff18;
+}
+.markdown :is(th, td) + :is(th, td) {
+  border-left: 1px solid #ffffff18;
+}
+.markdown tr > :first-child {
+  font-weight: 600;
+}
 .bottom {
   position: sticky;
   bottom: 10px;

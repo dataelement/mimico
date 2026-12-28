@@ -909,6 +909,20 @@ export const strings = {
     "Cargar eventos anteriores",
     "Charger les événements précédents",
   ],
+  "发送中…": ["Sending…", "送信中…", "Enviando…", "Envoi en cours…"],
+  未确认送达: [
+    "Delivery unconfirmed",
+    "送信を確認できません",
+    "Entrega sin confirmar",
+    "Envoi non confirmé",
+  ],
+  重新编辑: ["Edit", "再編集", "Editar", "Modifier"],
+  请先处理当前草稿: [
+    "Finish your current draft first.",
+    "先に現在の下書きを送信するか、消去してください。",
+    "Termina primero el borrador actual.",
+    "Terminez d’abord votre brouillon.",
+  ],
   已发送: ["Sent", "送信済み", "Enviado", "Envoyé"],
   已断开: ["Disconnected", "切断されました", "Desconectado", "Déconnecté"],
   " · 运行程序": [

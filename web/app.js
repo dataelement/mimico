@@ -17,6 +17,9 @@ import {
 } from "./story.js";
 import { islandDirectory, islandMarkers, locations } from "./world.js";
 import { runtimeLabel, runtimeOptions, dshDetails } from "./runtime-ui.js";
+import { renderMarkdown } from "./markdown.js";
+import { Outbox } from "./outbox.js";
+const outbox = new Outbox();
 const $ = (q) => document.querySelector(q),
   dlg = $("dialog");
 const paths = {
@@ -475,12 +478,29 @@ function markRead() {
     localStorage.setItem("mimico.readContact", readContact);
   } catch {}
 }
-function chatRows() {
-  const list = state.events.slice();
-  if (state.contact && !list.some((e) => e.id === state.contact.id))
-    list.push({ ...state.contact, kind: "contact" });
-  return list;
+// Both chat surfaces use the same in-memory sends and server receipts.
+async function sendChat(field, recipient) {
+  const text = field.value;
+  if (!text.trim()) return;
+  const message = outbox.add(recipient, text, state.events);
+  field.value = "";
+  if (field.id === "direction") drafts.chat = "";
+  updateConversation(true);
+  try {
+    const ack = await api("action/feedback", { agent: recipient, text });
+    if (!Number.isSafeInteger(ack?.event_id)) throw Error(t("未确认送达"));
+    message.id = ack.event_id;
+    message.delivery = "";
+  } catch (err) {
+    // A lost response doesn't prove the server rejected the request.
+    // Never repeat it automatically or overwrite a newer draft.
+    message.delivery = "unconfirmed";
+    toast(err.message);
+  }
+  updateConversation();
+  refresh();
 }
+
 function showExpression(panel, event) {
   panel.replaceChildren();
   panel.hidden = !event;
@@ -538,11 +558,7 @@ function updateHome() {
     $("#transcript").hidden = !cards.hidden;
   }
   $("#island-chat .model-note").hidden = !!state.model;
-  const log = $("#transcript");
-  const bottom = log.scrollHeight - log.scrollTop - log.clientHeight < 36;
-  const content = history(chatRows(), "root", true);
-  if (log.innerHTML !== content) log.innerHTML = content;
-  if (openChat && bottom) log.scrollTop = log.scrollHeight;
+  if (openChat) updateConversation();
   if (openChat && !document.hidden) markRead();
   const pending = state.contact && readContact !== String(state.contact.ts);
   $("#talk-open").classList.toggle("has-message", !!pending);
@@ -623,20 +639,17 @@ function bindHome() {
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (field.readOnly || !field.value.trim()) return;
-    const submitting = composing;
+    if (composing === "chat") return sendChat(field, "root");
     field.readOnly = true;
     try {
-      await api(submitting === "chat" ? "action/feedback" : "action/goal", {
-        text: field.value,
-      });
-      drafts[submitting] = "";
-      if (submitting === composing) field.value = "";
-      if (submitting === "goal")
-        toast(
-          root.status === "paused"
-            ? t("目标已保存，继续工作后会处理")
-            : t("目标已交给 Mimico"),
-        );
+      await api("action/goal", { text: field.value });
+      drafts.goal = "";
+      if (composing === "goal") field.value = "";
+      toast(
+        root.status === "paused"
+          ? t("目标已保存，继续工作后会处理")
+          : t("目标已交给 Mimico"),
+      );
       await refresh(true);
       if ($("#transcript"))
         $("#transcript").scrollTop = $("#transcript").scrollHeight;
@@ -1028,34 +1041,97 @@ function brain() {
  ${dsh ? dshDetails() : version ? assetRow(version) : ""}</div><div class="card">${head("log", "", t("演化记录"))}${eventList(state.events.filter((v) => v.agent === a.id && ["edit", "release", "restore", "spawn", "share"].includes(v.kind)))}</div></div>`
   );
 }
-function history(rows, recipient = chatAgent, withGoals = false) {
-  return (
-    rows
-      .filter(
-        (e) =>
-          (["feedback", "answer", "contact", "error"].includes(e.kind) ||
-            (withGoals && e.kind === "goal")) &&
-          e.agent === recipient,
-      )
-      .reverse()
-      .map(
-        (e) =>
-          `<div class="bubble ${e.kind === "feedback" ? "mine" : e.kind === "contact" ? "contact" : ""}"><small>${esc(e.kind === "feedback" ? t("你") : e.kind === "goal" ? t("目标") : agent(recipient)?.name)} · ${fmt(e.ts)}</small><br>${esc(eventText(e))}</div>`,
-      )
-      .join("") ||
-    empty(
-      "chat",
-      t("开始对话"),
-      t("无需选择反馈类型，智能体会直接收到你的原话。"),
+function bubble(e, key) {
+  const node = document.createElement("div");
+  node.className = "bubble";
+  node.dataset.key = key;
+  const mine = e.kind === "feedback";
+  if (mine) node.classList.add("mine");
+  if (e.kind === "contact") node.classList.add("contact");
+  const label = mine
+    ? t("你")
+    : e.kind === "goal"
+      ? t("目标")
+      : agent(e.agent)?.name;
+  const meta = document.createElement("small");
+  meta.textContent = label + " · " + fmt(e.ts);
+  if (e.delivery) {
+    node.dataset.delivery = e.delivery;
+    meta.textContent +=
+      " · " + (e.delivery === "sending" ? t("发送中…") : t("未确认送达"));
+    if (e.delivery === "unconfirmed")
+      meta.insertAdjacentHTML(
+        "beforeend",
+        btn(t("重新编辑"), "edit-message:" + e.key, "ghost tiny"),
+      );
+  }
+  const body = document.createElement("div");
+  if (e.kind === "answer" || e.kind === "contact") {
+    body.className = "markdown";
+    body.innerHTML = renderMarkdown(e.text);
+  } else body.textContent = eventText(e);
+  node.append(meta, body);
+  return node;
+}
+
+function updateConversation(scroll = false) {
+  const home = route === "home";
+  const log = home ? $("#transcript") : route === "chat" && $("#talk");
+  if (!log) return;
+  const recipient = home ? "root" : chatAgent;
+  const atEnd =
+    scroll ||
+    (home
+      ? log.scrollHeight - log.scrollTop - log.clientHeight < 36
+      : window.innerHeight + scrollY >= document.body.scrollHeight - 80);
+  const events = state.events
+    .filter(
+      (e) =>
+        (["feedback", "answer", "contact", "error"].includes(e.kind) ||
+          (home && e.kind === "goal")) &&
+        e.agent === recipient,
     )
+    .reverse();
+  const contact = state.contact;
+  if (
+    contact &&
+    recipient === "root" &&
+    !events.some((e) => e.id === contact.id)
+  )
+    events.unshift({ ...contact, kind: "contact" });
+  events.push(
+    ...outbox.visible(state.events).filter((m) => m.agent === recipient),
   );
+  if (!events.length) {
+    if (!log.querySelector(".empty"))
+      log.innerHTML = empty(
+        "chat",
+        t("开始对话"),
+        t("无需选择反馈类型，智能体会直接收到你的原话。"),
+      );
+    return;
+  }
+  // Retain existing bubbles, including selection and table scroll positions,
+  // when polling only changes the agent status or appends another message.
+  const previous = new Map(Array.from(log.children, (n) => [n.dataset.key, n]));
+  events.forEach((e, index) => {
+    const key = e.key ? "local-" + e.key + "-" + e.delivery : String(e.id);
+    const node = previous.get(key) || bubble(e, key);
+    if (node !== log.children[index])
+      log.insertBefore(node, log.children[index] || null);
+  });
+  while (log.childElementCount > events.length) log.lastElementChild.remove();
+  if (atEnd) {
+    if (home) log.scrollTop = log.scrollHeight;
+    else window.scrollTo(0, document.body.scrollHeight);
+  }
 }
 function chat() {
   return (
     title(t("对话"), t("回复会保存在智能体的运行历史中。")) +
     tabs(personOptions(), chatAgent, "chat") +
-    `<div id="talk" class="list">${history(chatRows())}</div>
- <form id="msg" class="bottom"><textarea name="text" placeholder="${t("告诉 Mimico 你的观察、问题或建议…")}" required></textarea>
+    `<div id="talk" class="list" role="log"></div>
+ <form id="msg" class="bottom"><textarea maxlength="16000" name="text" placeholder="${t("告诉 Mimico 你的观察、问题或建议…")}" required></textarea>
  <div class="between">${badge(agent(chatAgent)?.status || "idle")}${connectionsButton()}<button class="primary">${ic("feedback")}${t("发送")}</button></div></form>`
   );
 }
@@ -1194,36 +1270,29 @@ function render() {
   });
   document.title = titles[route] + " · Mimico";
   if (route === "chat") {
-    $("#msg").onsubmit = async (e) => {
+    $("#msg").onsubmit = (e) => {
       e.preventDefault();
-      const input = $("#msg textarea");
-      try {
-        await act(
-          "feedback",
-          { agent: chatAgent, text: input.value },
-          t("已发送"),
-        );
-        input.value = "";
-        window.scrollTo(0, document.body.scrollHeight);
-      } catch (err) {
-        toast(err.message);
-      }
+      sendChat($("#msg textarea"), chatAgent);
     };
-    window.scrollTo(0, document.body.scrollHeight);
+    updateConversation(true);
   }
 }
-let seq = 0;
+let seq = 0,
+  applied = 0;
 async function refresh(force = false) {
   const id = ++seq;
   let s;
   try {
     s = await api("state");
   } catch (e) {
+    if (id !== seq) return;
     $("#network").textContent = t("已断开");
     fingerprint = "";
     return;
   }
-  if (id !== seq) return;
+  // A slow successful request still counts until a newer response arrives.
+  if (id <= applied) return;
+  applied = id;
   const f = JSON.stringify({ ...s, time: null });
   if (!force && f === fingerprint) return;
   const watching = $("[data-follow]")?.dataset.follow;
@@ -1292,11 +1361,8 @@ async function refresh(force = false) {
   }
   if (route === "chat" && $("#talk") && !force) {
     if (chatAgent === "root" && !document.hidden) markRead();
-    const atEnd =
-      window.innerHeight + scrollY >= document.body.scrollHeight - 80;
-    $("#talk").innerHTML = history(chatRows());
+    updateConversation();
     $("#msg .badge").outerHTML = badge(agent(chatAgent)?.status || "idle");
-    if (atEnd) window.scrollTo(0, document.body.scrollHeight);
   } else if (route === "activity" && player && !force) {
     activities = stories(state);
     $("#progress").innerHTML = recent();
@@ -1495,6 +1561,17 @@ async function execute(cmd) {
   const [k, id, extra] = cmd.split(":"),
     i = Number(id),
     a = agent(id || "root");
+  if (k === "edit-message") {
+    if (route === "home" && composing !== "chat") mode("chat");
+    const field = route === "home" ? $("#direction") : $("#msg textarea");
+    if (field.value) return toast(t("请先处理当前草稿"));
+    const value = outbox.edit(i);
+    if (!value) return;
+    field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.focus();
+    return updateConversation();
+  }
   if (k === "connections") return openService(state.model ? "" : "model");
   if (k === "language") return languageMenu();
   if (k === "locale" && Object.hasOwn(languages, id)) {
