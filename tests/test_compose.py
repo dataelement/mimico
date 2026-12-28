@@ -83,6 +83,31 @@ class Compose(unittest.TestCase):
         ):
             container_runtime.mount(target, "/state")
 
+    def test_web_mount_is_session_scoped_and_read_only(self):
+        web = self.data / "tmp/mimico-web-123"
+        web.mkdir(parents=True)
+        with patch("os.getuid", return_value=1000):
+            args = dsh.options(self.data / "agents/root", "worker", web)
+        self.assertIn("--network=none", args)
+        self.assertIn(
+            "type=volume,src=check_data,dst=/run/mimico-web,volume-nocopy,"
+            "volume-subpath=tmp/mimico-web-123,readonly",
+            args,
+        )
+        with self.assertRaises(ValueError):
+            container_runtime.mount(web, "/run/mimico-web")
+        with self.assertRaises(ValueError):
+            container_runtime.mount(
+                self.data / "agents/root/sdk", "/run/mimico-web", True
+            )
+
+    def test_typo_does_not_grant_web_access(self):
+        with (
+            patch.dict(os.environ, MIMICO_NETWORK="ofline"),
+            self.assertRaisesRegex(ValueError, "MIMICO_NETWORK"),
+        ):
+            Engine(self.data, profile="mimico")
+
     def test_missing_worker_blocks_startup(self):
         with (
             patch("mimico.engine.sandbox.available", return_value=False),

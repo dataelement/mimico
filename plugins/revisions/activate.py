@@ -12,6 +12,57 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 _SOURCE = Path("/work/mimico-plugin.mjs")
 _LIMIT = 256 * 1024
+_NET = Path("/sys/class/net")
+_DOCKER = Path("/.dockerenv")
+
+# Some Docker Desktop kernels create fallback devices in every network
+# namespace, including --network=none. Types are from linux/if_arp.h.
+_TUNNELS = {
+    "tunl0": 768,
+    "ip_vti0": 768,
+    "ip6tnl0": 769,
+    "ip6_vti0": 769,
+    "sit0": 776,
+    "gre0": 778,
+    "ip6gre0": 823,
+    "gretap0": 1,
+    "ip6gretap0": 1,
+    "erspan0": 1,
+    "ip6erspan0": 1,
+}
+_IFF_UP = 0x1
+_IFF_LOOPBACK = 0x8
+
+
+class NetworkIsolationError(RuntimeError):
+    """The worker could not verify its network namespace before loading code."""
+
+
+def _networkless():
+    try:
+        if not _DOCKER.exists():
+            return False
+        names = {name for _, name in socket.if_nameindex()}
+        if "lo" not in names or names - {"lo"} - _TUNNELS.keys():
+            return False
+        for name in names:
+            link = _NET / name
+            kind = int((link / "type").read_text())
+            flags = int((link / "flags").read_text(), 0)
+            if flags < 0:
+                return False
+            if name == "lo":
+                if kind != 772 or not flags & _IFF_LOOPBACK:
+                    return False
+            elif (
+                kind != _TUNNELS[name]
+                or flags & _IFF_UP
+                or (link / "operstate").read_text().strip() != "down"
+            ):
+                return False
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def _read(path):
@@ -83,10 +134,10 @@ def open_harness(factory, *, home=None):
     Intended for the pinned, networkless Docker worker only. The caller owns
     all base settings and supplies any required trusted patches first.
     """
-    if not Path("/.dockerenv").exists() or any(
-        n != "lo" for _, n in socket.if_nameindex()
-    ):
-        raise RuntimeError("Revision loading requires a networkless Docker worker")
+    if not _networkless():
+        raise NetworkIsolationError(
+            "Revision loading requires a networkless Docker worker"
+        )
     home = Path(home or os.environ["DSH_HOME"]).resolve()
     home.mkdir(parents=True, exist_ok=True)
 

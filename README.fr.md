@@ -25,13 +25,17 @@ Vous choisissez la destination. Mimico trouve le chemin. Donnez à cet agent d�
 
 ## Démarrage rapide
 
-Nous recommandons **Docker Compose** sur une machine de confiance équipée de Docker Engine 26 ou ultérieur et d’une version récente de Compose V2. La console doit avoir accès au socket Docker. Pour un fonctionnement continu, choisissez un serveur toujours allumé. Pour des essais sur macOS ou Windows, utilisez Docker Desktop avec des conteneurs Linux. Seul Linux x86-64 a été testé. À la racine du dépôt, exécutez la commande suivante.
+Nous recommandons **Docker Compose** sur une machine de confiance équipée de Docker Engine 26 ou ultérieur et d’une version récente de Compose V2. La console doit avoir accès au socket Docker. Pour un fonctionnement continu, choisissez un serveur toujours allumé. Pour des essais sur macOS ou Windows, utilisez Docker Desktop avec des conteneurs Linux. Seul Linux x86-64 a été testé.
+
+**Par défaut, les programmes DSH peuvent envoyer des données aux sites publics en HTTPS**, y compris après une mise à jour. Pour [désactiver cet accès](docs/docker.md#network-access), ajoutez `MIMICO_NETWORK=offline` au fichier `.env` avant de lancer Compose. Le modèle et les outils autorisés restent disponibles.
+
+À la racine du dépôt, exécutez la commande suivante.
 
 ```sh
 docker compose up -d --build
 ```
 
-Ouvrez [http://127.0.0.1:3000/](http://127.0.0.1:3000/) pour connecter un modèle et [donner un objectif à Mimico](#donner-un-objectif-à-mimico). Compose charge le parcours de prise en main, les connexions et l’extension de recherche. La recherche sur le Web est désactivée au départ. Les exemples ne sont pas préinstallés.
+Ouvrez [http://127.0.0.1:3000/](http://127.0.0.1:3000/) pour connecter un modèle et [donner un objectif à Mimico](#donner-un-objectif-à-mimico). Compose charge le parcours de prise en main, les connexions et l’extension de recherche. L’outil `web_search` est désactivé au départ. Les exemples ne sont pas préinstallés.
 
 Arrêtez Mimico avec `docker compose stop` et relancez-le avec `docker compose up -d`. Mimico redémarre automatiquement avec Docker, sauf si vous l’avez arrêté manuellement.
 
@@ -90,7 +94,7 @@ python -m mimico --extension integrations.welcome \
 Le parcours [Premiers pas](docs/first-steps.md) vous propose de choisir la langue avant de connecter le modèle. Vous pouvez passer cette étape. Le jeu du prénom se déroule dans une instance isolée. Une fois la partie terminée, choisissez une carte et adaptez le texte de votre premier objectif avant de l’envoyer. Les six cartes proposent des objectifs modifiables intitulés « Publicité e-commerce », « Améliorer un modèle prédictif », « Veille sectorielle », « Gérer un projet open source », « Simulation sur actions américaines » et « Animer mon compte X ». Sélectionner une carte n’installe aucun outil et ne déclenche aucune opération sur un compte.
 
 - Dans « Paramètres → Connexions » ou via l’icône de clé du chat, saisissez l’URL de base, l’identifiant du modèle, la clé API et les identifiants des services de recherche et des outils. La fenêtre précise comment les clés sont conservées et permet de les supprimer. Mimico vérifie la connexion au premier appel. Gardez les clés hors des objectifs et des messages.
-- Avec `web_search`, vous pouvez utiliser Mwmbl sans clé, héberger votre propre instance SearXNG ou fournir vos clés pour Brave Search et Tavily. Par défaut, aucune requête n’est envoyée aux services de recherche publics. Avant d’activer cette fonction, consultez les [conditions d’utilisation, les licences et les limites de confidentialité](docs/first-steps.md#联网搜索与凭据).
+- Avec `web_search`, vous pouvez utiliser Mwmbl sans clé, héberger votre propre instance SearXNG ou fournir vos clés pour Brave Search et Tavily. Cet outil n’envoie des requêtes qu’une fois activé. Avant d’activer cette fonction, consultez les [conditions d’utilisation, les licences et les limites de confidentialité](docs/first-steps.md#联网搜索与凭据).
 
 La commande `python -m mimico` seule ne charge aucune de ces extensions.
 
@@ -132,7 +136,7 @@ Dans un programme Python, Mimico peut utiliser `from mimico import tools` pour d
 - **Contexte** — Avec [Live Context](plugins/live-context/README.md), l’agent peut modifier l’historique que DSH présentera au modèle lors de la prochaine inférence. Mimico conserve séparément les événements d’origine, les objectifs de l’utilisateur enregistrés en base de données et les résultats des opérations.
 - **Autres agents** — Chaque agent interne dispose de sa propre session DSH et de son propre espace de travail. [Codex et Claude Code](docs/connectors.md) se connectent depuis des appareils externes. Si un appareil cesse d’envoyer ses signaux de présence, la tâche reste en attente de vérification pour éviter de l’exécuter une seconde fois sur une autre machine.
 - **Compatibilité avec les versions antérieures** — Les instances Native existantes et les modèles GGUF locaux conservent les [programmes d’exécution Python et les modèles de configuration](docs/extend.md). Le jeu du prénom en environnement isolé utilise aussi cet ancien mode d’exécution. Les exemples fournis suivent des [procédures hors ligne indépendantes](docs/extend.md#示例库). L’[exécuteur DSH facultatif](docs/harness.md) que l’agent principal des anciennes versions peut créer se configure séparément.
-- **Outils métier** — Donnez à l’agent principal un objectif et les outils nécessaires. Un outil peut effectuer une action, en consulter le résultat ou faire les deux. Les outils locaux, les applications et les API externes s’appellent tous via `invoke`. L’agent principal décide quand créer ou partager un outil. L’opérateur fournit les adresses et les clés des API réelles. Avant le déploiement, définissez pour chaque service un périmètre d’autorisation, des clés d’idempotence et des quotas distincts.
+- **Outils métier** — Donnez à l’agent principal un objectif et les outils nécessaires. Un outil peut effectuer une action, en consulter le résultat ou faire les deux. Les outils locaux, les applications et les API externes s’appellent tous via `invoke`. L’agent principal décide quand créer ou partager un outil. L’opérateur configure les adresses et les clés des API enregistrées comme outils. Avant le déploiement, définissez pour chaque service un périmètre d’autorisation, des clés d’idempotence et des quotas distincts.
 
 ## Déploiement
 

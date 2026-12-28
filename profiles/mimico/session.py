@@ -11,7 +11,8 @@ from deepseek_harness import DeepSeekHarness
 
 ROOT = Path("/opt/mimico")
 sys.path.insert(0, str(ROOT))
-from plugins.revisions.activate import open_harness  # noqa: E402
+from plugins.revisions.activate import NetworkIsolationError, open_harness  # noqa: E402
+from profiles.mimico.tunnel import worker_proxy  # noqa: E402
 
 
 def exchange(packet):
@@ -117,7 +118,10 @@ def main():
 
     # One request at a time on this channel. No real credentials or database
     # mounts. Releasing the SDK flushes session persistence before reporting.
-    with HTTPServer(("127.0.0.1", 0), Gateway) as server:
+    with (
+        HTTPServer(("127.0.0.1", 0), Gateway) as server,
+        worker_proxy(packet.get("public_web", False)),
+    ):
         os.environ["MIMICO_GATEWAY"] = f"http://127.0.0.1:{server.server_port}/v1"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         with open_harness(sdk, home=Path("/state")) as harness:
@@ -138,4 +142,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except NetworkIsolationError:
+        print(json.dumps({"startup_error": "network_isolation"}), flush=True)
+        sys.exit(1)

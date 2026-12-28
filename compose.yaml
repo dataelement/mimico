@@ -19,6 +19,7 @@ services:
       MIMICO_HOME: /data
       MIMICO_DATA_VOLUME: ${COMPOSE_PROJECT_NAME}_data
       MIMICO_WORKER_IMAGE: ${COMPOSE_PROJECT_NAME}-console
+      MIMICO_NETWORK: ${MIMICO_NETWORK:-public}
       MIMICO_VAULT_KEY_FILE: /keys/master
       TMPDIR: /data/tmp
     volumes:

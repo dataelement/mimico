@@ -25,13 +25,17 @@ Tú eliges el destino y Mimico decide cómo llegar. Dale a este agente de IA un 
 
 ## Inicio rápido
 
-Recomendamos **Docker Compose** en un equipo de confianza con Docker Engine 26 o posterior y una versión reciente de Compose V2. La consola necesita acceso al socket de Docker. Para un uso continuo, utiliza un servidor que esté siempre encendido. Para pruebas locales en macOS o Windows, usa Docker Desktop con contenedores Linux. Solo se ha probado en Linux x86-64. Desde la raíz del repositorio, ejecuta el siguiente comando.
+Recomendamos **Docker Compose** en un equipo de confianza con Docker Engine 26 o posterior y una versión reciente de Compose V2. La consola necesita acceso al socket de Docker. Para un uso continuo, utiliza un servidor que esté siempre encendido. Para pruebas locales en macOS o Windows, usa Docker Desktop con contenedores Linux. Solo se ha probado en Linux x86-64.
+
+**Por defecto, los programas de DSH pueden enviar datos a sitios públicos por HTTPS**, incluso tras una actualización. Para [desactivar este acceso](docs/docker.md#network-access), añade `MIMICO_NETWORK=offline` al archivo `.env` antes de iniciar Compose. El modelo y las herramientas autorizadas seguirán disponibles.
+
+Desde la raíz del repositorio, ejecuta el siguiente comando.
 
 ```sh
 docker compose up -d --build
 ```
 
-Abre [http://127.0.0.1:3000/](http://127.0.0.1:3000/) para conectar un modelo y [dar un objetivo a Mimico](#dar-un-objetivo-a-mimico). Compose carga la guía inicial, las conexiones y la extensión de búsqueda. La búsqueda web empieza desactivada. Los ejemplos no se preinstalan.
+Abre [http://127.0.0.1:3000/](http://127.0.0.1:3000/) para conectar un modelo y [dar un objetivo a Mimico](#dar-un-objetivo-a-mimico). Compose carga la guía inicial, las conexiones y la extensión de búsqueda. La herramienta `web_search` empieza desactivada. Los ejemplos no se preinstalan.
 
 Detén Mimico con `docker compose stop` y vuelve a iniciarlo con `docker compose up -d`. Al reiniciar Docker, Mimico se inicia automáticamente salvo que lo hayas detenido manualmente.
 
@@ -90,7 +94,7 @@ python -m mimico --extension integrations.welcome \
 La guía [Primeros pasos](docs/first-steps.md) te permite elegir el idioma antes de conectar el modelo. Puedes saltarte la guía. El juego de adivinar tu nombre se ejecuta en una instancia aislada. Al terminar, puedes elegir una tarjeta y editar tu primer objetivo real antes de enviarlo. Puedes elegir entre «Anuncios para tu tienda», «Mejorar un modelo de ML», «Seguir las novedades del sector», «Proyecto de código abierto», «Simulación de bolsa en EE. UU.» y «Gestionar mi cuenta de X». Elegir una tarjeta no instala herramientas ni realiza operaciones en tu cuenta.
 
 - En «Ajustes → Conexiones» o con el botón de la llave del chat, introduce la URL base, el ID del modelo, la clave de API y las credenciales de búsqueda y herramientas. El diálogo indica cómo se guardan las claves y permite borrarlas. Mimico verifica la conexión al usarla por primera vez. Evita incluir claves en los objetivos y mensajes.
-- Con `web_search` puedes usar Mwmbl sin clave, alojar tu propia instancia de SearXNG o usar Brave Search o Tavily con tu propia clave. De forma predeterminada, no se envían consultas a servicios de búsqueda públicos. Antes de activar la búsqueda, consulta las [condiciones de uso, las licencias y las restricciones de privacidad](docs/first-steps.md#联网搜索与凭据).
+- Con `web_search` puedes usar Mwmbl sin clave, alojar tu propia instancia de SearXNG o usar Brave Search o Tavily con tu propia clave. Esta herramienta solo envía consultas cuando está activada. Antes de activar la búsqueda, consulta las [condiciones de uso, las licencias y las restricciones de privacidad](docs/first-steps.md#联网搜索与凭据).
 
 El comando `python -m mimico` por sí solo no carga estas extensiones.
 
@@ -130,7 +134,7 @@ Con `from mimico import tools`, Mimico puede descubrir herramientas y llamarlas 
 - **Contexto.** Con [Live Context](plugins/live-context/README.md), el agente edita el historial que DSH enviará al modelo en la siguiente solicitud de inferencia. Los eventos originales, los objetivos que los usuarios han registrado en la base de datos y los resultados de las acciones se conservan por separado.
 - **Otros agentes.** Cada agente interno tiene su propia sesión de DSH y su propio espacio de trabajo. [Codex y Claude Code](docs/connectors.md) se conectan a través de dispositivos externos. Si dejan de llegar las señales periódicas del dispositivo, la tarea queda pendiente de verificación para evitar que se ejecute dos veces en equipos distintos.
 - **Compatibilidad con versiones anteriores.** Las instancias Native existentes y los modelos GGUF locales siguen usando el [motor de ejecución en Python y sus plantillas](docs/extend.md). El juego de adivinar tu nombre también usa el motor anterior en su instancia aislada. Los ejemplos incluidos se ejecutan mediante [flujos independientes sin conexión](docs/extend.md#示例库). El [ejecutor secundario de DSH](docs/harness.md), opcional en la versión anterior, se configura por separado.
-- **Herramientas para cada actividad.** Basta con dar al agente principal un objetivo y las herramientas que necesita. Una herramienta puede realizar acciones, consultar resultados o hacer ambas cosas. Las herramientas locales, las aplicaciones y las API externas comparten `invoke`. El agente principal decide cuándo crear o compartir herramientas. Quien administra la instancia proporciona las direcciones y claves de las API reales. Antes de desplegar el sistema, define por separado los permisos, las claves de idempotencia y los límites de uso de cada servicio.
+- **Herramientas para cada actividad.** Basta con dar al agente principal un objetivo y las herramientas que necesita. Una herramienta puede realizar acciones, consultar resultados o hacer ambas cosas. Las herramientas locales, las aplicaciones y las API externas comparten `invoke`. El agente principal decide cuándo crear o compartir herramientas. Quien administra la instancia configura las direcciones y claves de las API registradas como herramientas. Antes de desplegar el sistema, define por separado los permisos, las claves de idempotencia y los límites de uso de cada servicio.
 
 ## Despliegue
 

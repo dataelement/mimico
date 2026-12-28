@@ -14,9 +14,9 @@ One lead agent per instance can work across multiple domains. It decides how to 
 
 Users provide goals and tools without a separate environment setup step. A tool can change external state, collect feedback, or do both. A successful operation confirms execution. Assessing progress requires evidence tied to the goal.
 
-The lead agent can [write programs that combine authorized tools](program-tools.md) to carry out its plans. Creating, combining, or sharing tools grants no additional permissions. The host isolates code, holds credentials, and checks each call.
+The lead agent can [write programs that combine authorized tools](program-tools.md) to carry out its plans. Creating, combining, or sharing tools grants no additional permissions. The host isolates code, holds credentials, and checks each registered tool call.
 
-Agent programs have no direct internet access by default. We plan to let the host handle network authorization, OAuth, and token renewal while agents build their own domain tools. Expanding access will require renewed approval.
+DSH agents can use [public HTTPS](docker.md#network-access) by default to reach new services without a preconfigured tool. The host checks destinations and keeps credentials separate. Programs can send data they can read. Operators can disable this access with `MIMICO_NETWORK=offline`. Host-managed OAuth and token renewal remain planned.
 
 ## Human feedback guides the next action
 
@@ -45,3 +45,4 @@ To assess autonomy, record what people supplied in advance, where they intervene
 | v1 | People define goals and permissions. The lead agent chooses its approach to preserve room for exploration. |
 | v2 | Prefer servers for ongoing goals so a local shutdown does not interrupt scheduled work. |
 | v3 | [Compose and encrypted credential storage](docker.md) now restore connections across container replacement. Manual installations retain a memory-only option. |
+| v4 | To let agents explore new services, [DSH sessions](dsh.md) now get public HTTPS access by default, including on upgrade. Use `offline` to keep the previous restriction. |

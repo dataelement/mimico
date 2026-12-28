@@ -1,6 +1,6 @@
 # 可回退的工作区插件
 
-这是给 `deepseek-harness-sdk==0.3.0rc2` 的可选启动辅助模块。使用 `sdk-minimal`、无网络的独立 Docker 容器和持久化的 `/work`、`/state`。将受信任的 `plugins/` 只读挂载到 `/opt/mimico/plugins`，把 `/opt/mimico` 加入容器内的 Python 模块搜索路径。用 `python -I` 时请在受信任的入口显式设置 `sys.path`，无需让工作区出现在导入路径中。
+这是给 `deepseek-harness-sdk==0.3.0rc2` 的可选启动辅助模块。使用 `sdk-minimal`、设置了 `--network=none` 的独立 Docker 容器和持久化的 `/work`、`/state`。将受信任的 `plugins/` 只读挂载到 `/opt/mimico/plugins`，把 `/opt/mimico` 加入容器内的 Python 模块搜索路径。用 `python -I` 时请在受信任的入口显式设置 `sys.path`，无需让工作区出现在导入路径中。
 
 ```python
 from plugins.revisions.activate import open_harness
@@ -41,7 +41,7 @@ JS
 
 只有 SDK 初始化和插件的 `apply` 都完成后，启动器才原子替换 快照目录中的 `mimico-last-good.mjs`。启动失败时会关闭该 SDK 实例，尝试上一份通过初始化的版本，必要时回到基础配置。失败的源码保留在工作区供修改。同目录下的 `mimico-rejected.sha256` 记录失败的内容摘要，内容不变时自动跳过。修改源码或移除该摘要即可重试。
 
-回退范围仅限启动。进入调用方的 `with` 块后不会重试会话、重发模型请求或重复执行工具。插件的文件写入等副作用也不会撤销。插件代码拥有容器内与 DSH 相同的执行权限，能修改工作区和状态文件。上一版快照是意外启动故障的恢复手段，不能防止恶意篡改。宿主应继续隔离文件、网络和凭据，并设置容器资源上限及总超时。
+回退范围仅限启动。进入调用方的 `with` 块后不会重试会话、重发模型请求或重复执行工具。插件的文件写入等副作用也不会撤销。插件代码拥有容器内与 DSH 相同的执行权限，能修改工作区和状态文件。上一版快照是意外启动故障的恢复手段，不能防止恶意篡改。宿主应继续隔离文件、网络和凭据，并设置容器资源上限及总超时。使用 Mimico 时，工作区插件与当前 DSH 会话共享[公网访问权限](../../docs/dsh.md#公网访问)。
 
 ## 离线验证
 

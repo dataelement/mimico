@@ -36,7 +36,15 @@ class Chat(BaseHTTPRequestHandler):
                 'test ! -e /var/run/docker.sock && test ! -e /data/mimico.sqlite '
                 '&& test ! -e /keys/master && test -z "$MIMICO_VAULT_KEY_FILE" && '
             )
-            command += "cat marker" if second else "echo workspace-ok > marker && cat marker"
+            if second:
+                command += 'test -z "$HTTPS_PROXY" && test ! -e /run/mimico-web/proxy.sock && cat marker'
+            else:
+                command += (
+                    'test -S /run/mimico-web/proxy.sock && test -n "$HTTPS_PROXY" && '
+                    'python3 -c \'from urllib.request import urlopen; '
+                    'urlopen("https://192.0.2.1/", timeout=5)\' 2>&1 | grep -q "403 Forbidden" && '
+                    'echo workspace-ok > marker && cat marker'
+                )
             msg.update(content=None, tool_calls=[{
                 "id": "call_" + sys.argv[1], "type": "function",
                 "function": {"name": "bash", "arguments": json.dumps({"command":command})}
@@ -66,7 +74,7 @@ def check(folder):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    env = {**os.environ, "MIMICO_PORT": str(port)}
+    env = {**os.environ, "MIMICO_PORT": str(port), "MIMICO_NETWORK": "public"}
     cmd = ["docker", "compose", "-p", project, "-f", "compose.yaml"]
     extra = Path(folder) / "local.json"
     base = "http://127.0.0.1:19431/v1"
@@ -100,6 +108,15 @@ def check(folder):
         state = api("state")
         assert state["sandbox"] and state["profile"] == "mimico" and not state["goals"]
         assert api("connections")["persistent"]
+        # The other worker type must stay isolated even in public mode.
+        compose(
+            *execute,
+            "python",
+            "-B",
+            "-",
+            "ComposeJob",
+            input=(ROOT / "tests/test_container_job.py").read_bytes(),
+        )
         api("connections", provider="model", base=base, model="test-model", key=key)
         api("connections", provider="brave", key=key)
         compose(
@@ -114,6 +131,7 @@ def check(folder):
         )
         for i in (1, 2):
             if i == 2:
+                env["MIMICO_NETWORK"] = "offline"
                 compose(*up, "--no-build", "--force-recreate")
                 assert api("state")["goals"][0]["title"] == "remember-the-goal"
                 current = api("connections")
@@ -154,7 +172,9 @@ def check(folder):
         current = api("connections")
         assert not current["connected"] and not current["search"]["enabled"]
         assert api("state")["goals"][0]["title"] == "remember-the-goal"
-        print("PASS: encrypted restore, DSH history, files, goal, credentials removed.")
+        print(
+            "PASS: public/offline, encrypted restore, DSH history, files, goal, credentials removed."
+        )
     finally:
         # The generated project uses its own named volumes, never the user's.
         compose("down", "--volumes", "--rmi", "local")

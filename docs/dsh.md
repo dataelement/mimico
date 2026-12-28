@@ -24,7 +24,7 @@ python -m mimico --profile mimico --port 3001 --extension integrations.connectio
 
 ## 配置与插件
 
-[启动入口](../profiles/mimico/session.py) 使用官方 Python SDK `deepseek-harness-sdk==0.3.0rc2`。每次唤醒启动一个无外网的容器，按智能体 ID 新建或恢复会话。容器中只有当前智能体的 `/work` 和 `/state` 持久化可写。SDK 配置目录每次重建，会话日志保存在 `/state/sessions`。模型密钥、控制台数据库和 Docker 套接字不挂载到容器。
+[启动入口](../profiles/mimico/session.py) 使用官方 Python SDK `deepseek-harness-sdk==0.3.0rc2`。每次唤醒启动一个使用 `--network=none` 的容器，按智能体 ID 新建或恢复会话。容器中只有当前智能体的 `/work` 和 `/state` 持久化可写。SDK 配置目录每次重建，会话日志保存在 `/state/sessions`。模型密钥、控制台数据库和 Docker 套接字不挂载到容器。
 
 | 组件 | 用法 |
 | --- | --- |
@@ -35,6 +35,12 @@ python -m mimico --profile mimico --port 3001 --extension integrations.connectio
 回退只覆盖初始化。它不会撤销已经发生的交易、文件写入等操作，也不保证通过初始化的代码在业务上正确。工作区插件与 SDK 在同一容器内，能更改本智能体的状态。手动部署使用 Bubblewrap 隔离 Python 工具、看板和示例程序，Compose 使用一次性工作容器。外部设备的状态确认见[设备接入](connectors.md)。
 
 [默认补丁](../profiles/mimico/cordis.patch.yml) 接入控制台已有的多目标队列。另提供独立的 [DSH 单目标补丁](../profiles/mimico/goal.patch.yml)，供直接使用 SDK 的开发者在单目标场景中启用官方 goal、tool-goal 和 goal-round-driver 插件。默认控制台未启用这套单目标驱动。
+
+## 公网访问
+
+主脑和内部智能体在 DSH 的 Bash 中默认可以访问公网 HTTPS。支持 `HTTPS_PROXY` 或 `https_proxy` 的客户端（如 Python 的 `urllib.request`）可通过容器回环代理建立 HTTP CONNECT 隧道。宿主在每次模型成功响应后开放代理，下一次请求模型时暂停。每条隧道只连接通过校验的公网 IP 的 443 端口，限时 120 秒，双向合计最多传输 32 MiB。工作区插件与本次会话共享联网权限。程序可以向外发送可读数据，代理不会附加宿主凭据。
+
+手动部署时，可在启动前执行 `export MIMICO_NETWORK=offline` 关闭此代理。Compose 用户请修改 [`.env` 设置](docker.zh-CN.md#联网范围)。已授权的工具和模型服务独立于此开关。短任务、Native 兼容模式与试玩不使用此代理。
 
 ## 程序调用工具
 

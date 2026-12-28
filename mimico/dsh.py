@@ -4,20 +4,23 @@ import copy
 import json
 import random
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
+from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 
-from . import container_runtime, harness, protocol
+from . import container_runtime, egress, harness, protocol
 from .programs import MAX_REQUESTS
 from .receipts import tool_json
 from .store import ROOT, dump
 
 
-def options(base, name):
+def options(base, name, web_dir=None):
     args = harness._options(base / "files", name)
     state = base / "sdk"
     state.mkdir(mode=0o700, exist_ok=True)
@@ -38,6 +41,17 @@ def options(base, name):
                 "--mount",
                 f"type=bind,src={path},dst={dest},bind-recursive=disabled{mode}",
             ]
+    if web_dir is not None:
+        target = "/run/mimico-web"
+        if container_runtime.enabled():
+            source = container_runtime.mount(web_dir, target, readonly=True)
+        else:
+            if any(c in str(web_dir) for c in (",", '"', "\r", "\n")):
+                raise ValueError("Invalid web socket directory")
+            source = (
+                f"type=bind,src={web_dir},dst={target},bind-recursive=disabled,readonly"
+            )
+        mounts += ["--mount", source]
     return [
         *args[:-1],
         *mounts,
@@ -142,7 +156,7 @@ def _defer(store, aid, checkpoint, status):
             store.log(aid, "retry", f"DSH · HTTP {status}", {"due": due}, db)
 
 
-def _exchange(engine, agent, events, base, proc):
+def _exchange(engine, agent, events, base, proc, web_ready=None):
     aid = agent["id"]
     checkpoint = json.loads(agent["checkpoint"] or "{}")
     tools = schema(engine, aid)
@@ -155,8 +169,15 @@ def _exchange(engine, agent, events, base, proc):
     packet = {
         "session": aid,
         "resume": checkpoint.get("session") == aid,
+        "public_web": web_ready is not None,
         "text": dump(
             {
+                "bash_network": (
+                    "Public HTTPS on port 443 via HTTPS_PROXY (e.g. Python urllib.request). "
+                    "No host credentials or direct internet sockets."
+                    if web_ready is not None
+                    else "Offline. Only configured tools can access external services."
+                ),
                 "active_goals": goals,
                 "messages": [
                     {"sender": e.get("sender", "human"), "text": e["text"]}
@@ -179,13 +200,20 @@ def _exchange(engine, agent, events, base, proc):
         proc.stdin.write(dump(packet).encode() + b"\n")
         proc.stdin.flush()
         line = proc.stdout.readline(harness._LIMIT + 1)
-        if not line or len(line) > harness._LIMIT:
-            raise RuntimeError(
-                "DSH session failed to start, stopped or exceeded its output limit"
-            )
+        if not line:
+            if not accepted:
+                raise RuntimeError("DSH worker exited before the first model request")
+            raise RuntimeError("DSH worker stopped during the session")
+        if len(line) > harness._LIMIT:
+            raise RuntimeError("DSH worker exceeded its output limit")
         event = json.loads(line)
         if engine.exiting or engine.s.agent(aid)["status"] != "running":
             return None
+        if not accepted and event.get("startup_error") == "network_isolation":
+            raise RuntimeError(
+                "DSH network isolation check failed before the first model request. "
+                "Check Docker worker interfaces and --network=none (docs/docker.md)."
+            )
         if "finish" in event:
             if event["finish"] not in (None, "completed"):
                 if last_error in _TRANSIENT:
@@ -200,6 +228,8 @@ def _exchange(engine, agent, events, base, proc):
         if not accepted and "request" not in event:
             raise RuntimeError("Expected DSH model request")
         if "request" in event:
+            if web_ready is not None:
+                web_ready.clear()
             attempts += 1
             if calls >= engine.limit or attempts > 6 * engine.limit:
                 raise RuntimeError("Model call limit reached")
@@ -240,6 +270,8 @@ def _exchange(engine, agent, events, base, proc):
                 "SELECT 1 FROM inbox WHERE agent=? AND sender='human'", aid
             ):
                 return None
+            if web_ready is not None and not last_error:
+                web_ready.set()
         elif engine.s.all("SELECT 1 FROM inbox WHERE agent=? AND sender='human'", aid):
             # A single decision may dispatch more than one action.
             return None
@@ -257,15 +289,32 @@ def _exchange(engine, agent, events, base, proc):
     raise RuntimeError("DSH session message limit reached")
 
 
+@contextmanager
+def _web(enabled, ready):
+    if not enabled:
+        yield None
+        return
+    with tempfile.TemporaryDirectory(prefix="mimico-web-") as tmp:
+        directory = Path(tmp)
+        with egress.serve(directory, ready.is_set):
+            yield directory
+
+
 def run(engine, agent, events):
     if engine.model is None:
         raise RuntimeError("Configure the model before starting a DSH session")
     base = engine.s.home / "agents" / agent["id"]
     name = "mimico-session-" + uuid.uuid4().hex
-    args = options(base, name)
-    with subprocess.Popen(
-        args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-    ) as proc:
+    ready = threading.Event()
+    with (
+        _web(engine.public_web, ready) as web_dir,
+        subprocess.Popen(
+            options(base, name, web_dir),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        ) as proc,
+    ):
         done = threading.Event()
 
         def supervise():
@@ -280,6 +329,7 @@ def run(engine, agent, events):
                     or time.monotonic() >= deadline
                     or engine.s.agent(agent["id"])["status"] in ("stopped", "paused")
                 ):
+                    ready.clear()
                     proc.kill()
                     break
             if proc.wait(timeout=15):
@@ -302,11 +352,15 @@ def run(engine, agent, events):
         watchdog = threading.Thread(target=supervise, daemon=True)
         watchdog.start()
         try:
-            result = _exchange(engine, agent, events, base, proc)
+            result = _exchange(
+                engine, agent, events, base, proc, ready if web_dir else None
+            )
+            ready.clear()
             if result is not None and proc.wait(timeout=15):
                 raise RuntimeError("DSH session did not close cleanly")
             return result
         finally:
+            ready.clear()
             if proc.poll() is None:
                 proc.kill()
             done.set()

@@ -25,13 +25,17 @@
 
 ## 快速体验
 
-推荐在可信主机上使用 **Docker Compose**，需要 Docker Engine 26+ 和新版 Compose V2。控制台需要访问 Docker 套接字。长期运行建议部署在常开服务器上。本地试用可在 macOS 或 Windows 上用 Docker Desktop 运行 Linux 容器。目前仅在 Linux x86-64 上完成验证。在仓库根目录执行以下命令。
+推荐在可信主机上使用 **Docker Compose**，需要 Docker Engine 26+ 和新版 Compose V2。控制台需要访问 Docker 套接字。长期运行建议部署在常开服务器上。本地试用可在 macOS 或 Windows 上用 Docker Desktop 运行 Linux 容器。目前仅在 Linux x86-64 上完成验证。
+
+**DSH 程序默认可以通过 HTTPS 向公网发送数据**，升级后同样生效。如需[关闭此通道](docs/docker.zh-CN.md#联网范围)，请先在仓库根目录的 `.env` 中设置 `MIMICO_NETWORK=offline`。模型和已授权的工具仍可使用。
+
+在仓库根目录执行以下命令。
 
 ```sh
 docker compose up -d --build
 ```
 
-打开 [http://127.0.0.1:3000/](http://127.0.0.1:3000/) 接入模型，然后[给 Mimico 设定目标](#给-mimico-设定目标)。Compose 默认加载初次体验、连接服务和搜索扩展。联网搜索初始关闭，不预装示例。
+打开 [http://127.0.0.1:3000/](http://127.0.0.1:3000/) 接入模型，然后[给 Mimico 设定目标](#给-mimico-设定目标)。Compose 默认加载初次体验、连接服务和搜索扩展。`web_search` 工具初始关闭，不预装示例。
 
 执行 `docker compose stop` 停止服务，执行 `docker compose up -d` 重新启动。除非手动停止过服务，Docker 重启后 Mimico 会自动启动。
 
@@ -90,7 +94,7 @@ python -m mimico --extension integrations.welcome \
 [初次体验](docs/first-steps.md)先选择语言，再接入模型，随时可以跳过。猜名试玩使用隔离实例。完成后可以选一张卡片，改好第一个正式目标再提交。电商广告、模型优化、行业情报、开源运营、美股模拟交易和 X 账号运营都是可编辑的目标草稿。选择卡片不安装工具，不会直接操作账户。
 
 - 打开「设置 → 连接服务」或点击对话框里的钥匙按钮，可填写模型地址、模型 ID、API 密钥及搜索和工具所需的凭据。弹窗会说明密钥的保存方式，也可在这里移除密钥。首次调用时验证连接。请勿把密钥写入目标或对话。
-- `web_search` 可选免密钥的 Mwmbl、自托管 SearXNG 或自备密钥的 Brave Search 和 Tavily。默认不向公开搜索服务发送查询。启用前请阅读[用途、许可和隐私限制](docs/first-steps.md#联网搜索与凭据)。
+- `web_search` 可选免密钥的 Mwmbl、自托管 SearXNG 或自备密钥的 Brave Search 和 Tavily。此工具只有在启用后才会发送查询。启用前请阅读[用途、许可和隐私限制](docs/first-steps.md#联网搜索与凭据)。
 
 普通 `python -m mimico` 不加载上述扩展。
 
@@ -130,7 +134,7 @@ Mimico 可以在 Python 程序里通过 `from mimico import tools` 发现和调�
 - **上下文**。智能体通过 [Live Context](plugins/live-context/README.md) 编辑 DSH 下一次推理看到的历史。原始事件、数据库中的人类目标以及操作回执分别保留。
 - **其他智能体**。内部智能体有独立的 DSH 会话与工作区。[Codex 与 Claude Code](docs/connectors.md) 通过外部设备接入。失去心跳时保留待核对状态，避免在另一台机器重复执行。
 - **旧版兼容**。已有 Native 实例和本地 GGUF 保留 [Python 运行程序和模板](docs/extend.md)。隔离的猜名试玩也沿用旧执行方式。预置示例由[独立的离线流程](docs/extend.md#示例库)运行。旧版可选的 [DSH 子执行器](docs/harness.md) 单独配置。
-- **业务能力**。直接给主脑目标和所需工具即可。工具可以执行动作、查询结果或同时做两件事。本地工具、应用及外部接口共用 `invoke`。主脑决定何时创建或分享工具。真实 API 的地址和密钥由操作者提供，部署前请为业务服务设置独立的授权范围、幂等键和限额。
+- **业务能力**。直接给主脑目标和所需工具即可。工具可以执行动作、查询结果或同时做两件事。本地工具、应用及外部接口共用 `invoke`。主脑决定何时创建或分享工具。已注册 API 工具的地址和密钥由操作者提供，部署前请为业务服务设置独立的授权范围、幂等键和限额。
 
 ## 部署约定
 

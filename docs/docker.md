@@ -8,7 +8,7 @@ Use a trusted Docker host. The console has access to the Docker socket and can c
 
 Use Docker Engine 26 or later with a current Compose V2 plugin. Prefer an up-to-date engine. On macOS or Windows, start Docker Desktop in Linux container mode. Only Linux x86-64 has been tested. Docker must support volume subpaths, resource limits and the local Unix socket. If that socket lives elsewhere, set `MIMICO_DOCKER_SOCKET` to its path.
 
-From the repository root, run the following command for initial setup or after a code update.
+Review [network access](#network-access) before first use or an upgrade. Public HTTPS is enabled by default. Run this command from the repository root.
 
 ```sh
 docker compose up -d --build
@@ -27,9 +27,19 @@ The service uses `restart: unless-stopped`. After a reboot, Docker must start fi
 
 A pending model request with a saved checkpoint can resume. The scheduler processes overdue wake-ups after startup. Paused agents stay paused. Check external receipts before resuming an interrupted operation with an unknown outcome. The system cannot guarantee exactly-once execution across independent services.
 
+## Network access
+
+By default (`MIMICO_NETWORK=public`), the lead agent and internal agents can reach public sites and APIs from DSH Bash, including after an upgrade. Clients such as Python’s `urllib.request` use the worker’s local `HTTPS_PROXY` while running actions after a successful model response. The console resolves each destination and connects to a checked public IP on port 443. Private addresses and other ports are blocked. Each tunnel has a 120-second time limit and a 32 MiB limit across both directions.
+
+**Programs can send any data they can read.** The proxy checks the destination without inspecting tunnel contents or adding credentials. To disable this access, set `MIMICO_NETWORK=offline` in the repository’s `.env` before starting Compose. Run `docker compose up -d` to apply changes. For manual Linux installs, export the variable before launching Mimico. Model requests and authorized tools, including optional search, work in either mode.
+
+If your network requires an upstream proxy, set `HTTPS_PROXY` in the console process to an HTTP proxy URL without credentials. It must accept CONNECT to numeric IPs. A custom `SSL_CERT_FILE` in the console supplies public CA certificates to the worker. The original file and proxy address stay in the console.
+
+Workers still use `--network=none` to prevent direct external connections. At startup DSH accepts known inactive Linux tunnel devices on Docker Desktop. An active non-loopback interface or an unrecognized device fails the isolation check. Short-lived Python jobs have no proxy.
+
 ## Credentials and backups
 
-The console loads the connection, search and onboarding extensions. Search starts disabled. The server uses AES-256-GCM to encrypt the model address, ID and key, paid search credentials, configured tool tokens and registered service fields. The host decrypts them in memory before scheduling work. Removing a connection clears the current saved credential. It does not revoke credentials at the provider or erase backups.
+The console loads the connection, search and onboarding extensions. The `web_search` tool starts disabled. The server uses AES-256-GCM to encrypt the model address, ID and key, paid search credentials, configured tool tokens and registered service fields. The host decrypts them in memory before scheduling work. Removing a connection clears the current saved credential. It does not revoke credentials at the provider or erase backups.
 
 | Default volume | Contents |
 | --- | --- |
@@ -38,7 +48,7 @@ The console loads the connection, search and onboarding extensions. Search start
 
 **Never use `docker compose down -v` to restart.** It deletes both volumes. Stop the console before backing up. Keep the key backup separately protected. Restore both volumes with the original owner and permissions. If the key is missing or wrong, startup fails to protect existing ciphertext. Restore the matching key or replace the credentials at their providers. Encryption covers connection settings only. Protect messages and workspace data separately.
 
-The DSH worker and short-lived Python jobs get only their own volume subdirectories. They run without external networking, the Docker socket, the master key or the console database. Short jobs retain a system-call allowlist and time and resource limits. The console probes the worker before scheduling. Check Docker permissions, the local image and support for volume subpaths if this probe fails.
+The DSH worker and short-lived Python jobs get only their own volume subdirectories. They have no access to the Docker socket, the master key or the console database. Short jobs retain a system-call allowlist and time and resource limits. The console probes the worker before scheduling. Check Docker permissions, the local image and support for volume subpaths if this probe fails.
 
 ## Existing Linux installations
 

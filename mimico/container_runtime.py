@@ -46,7 +46,15 @@ def mount(path: Path, destination: str, readonly: bool = False):
             r"|tmp/[a-zA-Z0-9_-]+(?:/(?:agents/[a-z0-9_-]+/(?:files|sdk)|assets/[a-z0-9_-]+))?",
             subpath,
         )
-        or not re.fullmatch(r"/(?:work|state|opt/mimico-sdk|ro/[0-9]+)", destination)
+        or not re.fullmatch(
+            r"/(?:work|state|opt/mimico-sdk|ro/[0-9]+|run/mimico-web)", destination
+        )
+        or (
+            destination == "/run/mimico-web"
+            and (
+                not readonly or not re.fullmatch(r"tmp/mimico-web-[a-z0-9_-]+", subpath)
+            )
+        )
     ):
         raise ValueError("Expected an isolated workspace under MIMICO_HOME")
     return (

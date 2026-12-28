@@ -57,6 +57,10 @@ def concise(e):
 class Engine:
     def __init__(self, home, model=None, template=None, *, seed=None, profile=None):
         template = _template_name(template, seed)
+        network = os.getenv("MIMICO_NETWORK", "public")
+        if network not in ("public", "offline"):
+            raise ValueError("MIMICO_NETWORK must be public or offline")
+        self.public_web = network == "public"
         self.s = Store(home)
         self.lock = (self.s.home / "lock").open("a")
         fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

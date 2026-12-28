@@ -25,13 +25,17 @@ You pick the destination. Mimico finds a way across. Give this AI agent a goal a
 
 ## Quick start
 
-Use **Docker Compose** on a trusted host with Docker Engine 26+ and a recent Compose V2. The console needs access to the Docker socket. For continuous operation, use an always-on server. For local trials on macOS or Windows, use Docker Desktop with Linux containers. Only Linux x86-64 has been tested. Run this from the repository root.
+Use **Docker Compose** on a trusted host with Docker Engine 26+ and a recent Compose V2. The console needs access to the Docker socket. For continuous operation, use an always-on server. For local trials on macOS or Windows, use Docker Desktop with Linux containers. Only Linux x86-64 has been tested.
+
+**DSH programs can send data to public HTTPS sites by default**, including after an upgrade. To disable [this access](docs/docker.md#network-access), set `MIMICO_NETWORK=offline` in `.env` before starting Compose. The model and authorized tools remain available.
+
+Run this from the repository root.
 
 ```sh
 docker compose up -d --build
 ```
 
-Open [http://127.0.0.1:3000/](http://127.0.0.1:3000/) to connect a model and [give Mimico a goal](#give-mimico-a-goal). Compose loads onboarding, connections, and the search extension. Web search is initially disabled and no examples are preinstalled.
+Open [http://127.0.0.1:3000/](http://127.0.0.1:3000/) to connect a model and [give Mimico a goal](#give-mimico-a-goal). Compose loads onboarding, connections, and the search extension. The `web_search` tool starts disabled and no examples are preinstalled.
 
 Use `docker compose stop` to stop Mimico and `docker compose up -d` to start it again. When Docker restarts, Mimico starts automatically unless you stopped it manually.
 
@@ -90,7 +94,7 @@ python -m mimico --extension integrations.welcome \
 [First steps](docs/first-steps.md) lets you choose a language before connecting a model. You can skip the walkthrough. The name-guessing game runs in an isolated instance. Afterwards, pick a goal card and edit the draft before submitting it. The cards cover e-commerce advertising, model optimization, industry monitoring, open source project maintenance, paper trading in US stocks, and growing an X account. Selecting a card only fills in the goal editor.
 
 - Open **Settings → Connections** or click the key in chat to enter the model URL, model ID, API key, or credentials for search and tools. The dialog shows how keys are stored and lets you remove them. Mimico tests the connection on first use. Keep secrets out of goals and chat.
-- `web_search` supports Mwmbl without a key, self-hosted SearXNG, and Brave Search or Tavily with your own API key. Mimico sends no queries to public search services by default. Review the [usage, licensing, and privacy limits](docs/first-steps.md#联网搜索与凭据) before enabling search.
+- `web_search` supports Mwmbl without a key, self-hosted SearXNG, and Brave Search or Tavily with your own API key. This tool sends queries only when enabled. Review the [usage, licensing, and privacy limits](docs/first-steps.md#联网搜索与凭据) before enabling search.
 
 ## Connect a model
 
@@ -128,7 +132,7 @@ With `from mimico import tools`, a Python program can discover authorized tools,
 - **Context.** [Live Context](plugins/live-context/README.md) lets an agent edit the history DSH sends to the model on its next request. Mimico preserves the original events, human goals, and action results separately.
 - **Other agents.** Each internal agent has its own DSH session and workspace. [Codex and Claude Code](docs/connectors.md) connect from external devices. If a device stops sending heartbeats, Mimico marks the outcome as unknown so you can check it before repeating work elsewhere.
 - **Compatibility.** Existing Native instances and local GGUF models use the [Python runtime and templates](docs/extend.md). The isolated name-guessing game also uses this runtime. Bundled examples follow [independent offline workflows](docs/extend.md#示例库). The optional legacy [DSH worker](docs/harness.md) has its own configuration.
-- **Tools and access.** Give the lead agent a goal and the tools it needs. A tool can act, read back results, or do both. Local tools, apps, and external APIs share the `invoke` interface. The lead agent decides when to build or share tools. Operators supply API endpoints and credentials. Set separate authorization scopes, idempotency keys, and usage limits for external services before deployment.
+- **Tools and access.** Give the lead agent a goal and the tools it needs. A tool can act, read back results, or do both. Local tools, apps, and external APIs share the `invoke` interface. The lead agent decides when to build or share tools. Operators configure endpoints and credentials for registered API tools. Set separate authorization scopes, idempotency keys, and usage limits for external services before deployment.
 
 ## Deployment
 
