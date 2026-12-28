@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import httpx
 
-from . import harness, protocol
+from . import container_runtime, harness, protocol
 from .programs import MAX_REQUESTS
 from .receipts import tool_json
 from .store import ROOT, dump
@@ -23,17 +23,21 @@ def options(base, name):
     state.mkdir(mode=0o700, exist_ok=True)
     if state.is_symlink():
         raise ValueError("Invalid DSH home")
-    mounts = []
-    for path, dest, mode in [
-        (state, "/state", ""),
-        (ROOT / "profiles/mimico", "/opt/mimico/profiles/mimico", ",readonly"),
-        (ROOT / "plugins", "/opt/mimico/plugins", ",readonly"),
-        (ROOT / "sdk", "/opt/mimico-sdk", ",readonly"),
-    ]:
-        mounts += [
-            "--mount",
-            f"type=bind,src={path},dst={dest},bind-recursive=disabled{mode}",
-        ]
+    if container_runtime.enabled():
+        # In Compose the profile, SDK and plugins are immutable image files.
+        mounts = ["--mount", container_runtime.mount(state, "/state")]
+    else:
+        mounts = []
+        for path, dest, mode in [
+            (state, "/state", ""),
+            (ROOT / "profiles/mimico", "/opt/mimico/profiles/mimico", ",readonly"),
+            (ROOT / "plugins", "/opt/mimico/plugins", ",readonly"),
+            (ROOT / "sdk", "/opt/mimico-sdk", ",readonly"),
+        ]:
+            mounts += [
+                "--mount",
+                f"type=bind,src={path},dst={dest},bind-recursive=disabled{mode}",
+            ]
     return [
         *args[:-1],
         *mounts,
@@ -127,7 +131,7 @@ def _defer(store, aid, checkpoint, status):
     with store.db(True) as db:
         # Keep an earlier wake-up the agent requested, and never undo a pause.
         changed = db.execute(
-            """UPDATE agents SET checkpoint=?,
+            """UPDATE agents SET checkpoint=?,active=0,
                status=CASE WHEN EXISTS (SELECT 1 FROM inbox WHERE agent=?)
                     THEN 'queued' ELSE 'sleeping' END,
                reason=CASE WHEN due IS NULL OR due > ? THEN ? ELSE reason END,

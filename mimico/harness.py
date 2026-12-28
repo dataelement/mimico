@@ -14,8 +14,9 @@ from pathlib import Path
 
 import httpx
 
-_IMAGE = "mimico-harness:0.3.0rc2"
-_DOCKER = ["docker", "--host=unix:///var/run/docker.sock"]
+from . import container_runtime as containers
+
+_DOCKER = containers.DOCKER
 _LIMIT = 2_000_000
 _MAX_CALLS = 8
 
@@ -30,7 +31,7 @@ def available() -> bool:
     try:
         return (
             subprocess.run(
-                [*_DOCKER, "image", "inspect", _IMAGE],
+                [*_DOCKER, "image", "inspect", containers.image()],
                 timeout=4,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
@@ -58,40 +59,22 @@ def _options(workspace: Path, name: str) -> list[str]:
     ):
         raise ValueError("Harness requires a dedicated workspace")
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    source = (
+        containers.mount(workspace, "/work")
+        if containers.enabled()
+        else f"type=bind,src={path},dst=/work,bind-recursive=disabled"
+    )
     return [
-        *_DOCKER,
-        "run",
-        "--rm",
-        "--pull=never",
-        "-i",
-        "--name",
-        name,
-        "--network=none",
-        "--cap-drop=ALL",
-        "--security-opt=no-new-privileges",
-        "--user",
-        uid,
-        "--read-only",
+        *containers.worker(name, uid=uid),
         "--pids-limit=96",
         "--memory=1g",
         "--cpus=1",
+        "--log-driver=none",
         "--tmpfs",
         "/tmp:rw,exec,nosuid,nodev,size=256m,mode=1777",
         "--mount",
-        f"type=bind,src={path},dst=/work,bind-recursive=disabled",
-        *[
-            arg
-            for var in (
-                "HTTP_PROXY",
-                "HTTPS_PROXY",
-                "ALL_PROXY",
-                "FTP_PROXY",
-                "NO_PROXY",
-            )
-            for key in (var, var.lower())
-            for arg in ("-e", key + "=")
-        ],
-        _IMAGE,
+        source,
+        containers.image(),
     ]
 
 
@@ -178,6 +161,8 @@ def run_harness(task: str, workspace: Path, session_id: str) -> str:
         "no_compact": os.getenv("MIMICO_DSH_NO_COMPACT") == "1",
     }
     args = _options(workspace, name)
+    if containers.enabled():
+        args.extend(["python", "-I", "-u", "/opt/mimico/runner.py"])
     with subprocess.Popen(
         args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
     ) as proc:

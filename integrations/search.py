@@ -2,7 +2,7 @@
 
 Mwmbl is for occasional non-commercial use under https://mwmbl.org/terms.
 Set MIMICO_SEARXNG_URL to an administrator-managed instance with JSON enabled.
-Paid credentials are supplied explicitly to configure() and live in memory only.
+Paid credentials are supplied explicitly by the trusted owner connection.
 """
 
 import json
@@ -218,7 +218,12 @@ class WebSearch:
             ],
         }
 
-    def configure(self, provider: str, key: str = ""):
+    def destination(self, provider):
+        if provider == "off":
+            return None
+        return _request(provider, self._searxng, "", "", 1)[1]
+
+    def configure(self, provider: str, key: str = "", *, before_change=None):
         if not isinstance(provider, str) or provider not in ("off", *_NAMES):
             raise ValueError("Unknown search provider")
         if provider == "searxng" and not self._searxng:
@@ -229,6 +234,7 @@ class WebSearch:
         elif key != "":
             raise ValueError("This provider does not accept a key")
         with self._lock:
+            registry = None
             if self._assets is not None and (provider == "off") != (
                 self._provider == "off"
             ):
@@ -242,6 +248,9 @@ class WebSearch:
                     registry.attach(
                         _NAME, _DESCRIPTION, self.search, parameters=_PARAMETERS
                     )
+            if before_change:
+                before_change(self.destination(provider))
+            if registry is not None:
                 self._assets.external = registry.external
             self._provider = provider
             self._key = key

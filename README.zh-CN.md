@@ -25,9 +25,23 @@
 
 ## 快速体验
 
-新实例默认通过 [DeepSeek Harness（DSH）](docs/dsh.md) 的 `sdk-minimal` 运行主脑和内部智能体。请使用安装了本机 Docker 的专用账号。已有数据目录会保留原内核。
+推荐在可信主机上使用 **Docker Compose**，需要 Docker Engine 26+ 和新版 Compose V2。控制台需要访问 Docker 套接字。长期运行建议部署在常开服务器上。本地试用可在 macOS 或 Windows 上用 Docker Desktop 运行 Linux 容器。目前仅在 Linux x86-64 上完成验证。在仓库根目录执行以下命令。
 
-在支持非特权用户命名空间的 Linux 主机上，以普通用户运行。已验证 Python 3.12、Bubblewrap 0.12、`libseccomp.so.2`、`util-linux` 和系统 Python 3。部分发行版的 Bubblewrap 版本过低，先做[隔离检查](docs/sandbox.md)。隔离不可用时，服务会拒绝启动原生智能体。
+```sh
+docker compose up -d --build
+```
+
+打开 [http://127.0.0.1:3000/](http://127.0.0.1:3000/) 接入模型，然后[给 Mimico 设定目标](#给-mimico-设定目标)。Compose 默认加载初次体验、连接服务和搜索扩展。联网搜索初始关闭，不预装示例。
+
+执行 `docker compose stop` 停止服务，执行 `docker compose up -d` 重新启动。除非手动停止过服务，Docker 重启后 Mimico 会自动启动。
+
+Compose 将加密后的连接配置存入 `data` 卷，主密钥存入 `keys` 卷。请保留两个卷并分开备份。**请勿执行 `docker compose down -v`**，这会删除两个卷。详见 [Docker 部署与验证](docs/docker.zh-CN.md)。
+
+新实例默认通过 [DeepSeek Harness（DSH）](docs/dsh.md) 的 `sdk-minimal` 运行主脑和内部智能体。已有数据目录会保留原内核。
+
+### 在 Linux 上手动安装并体验示例（可选）
+
+在支持非特权用户命名空间的 Linux 主机上，使用专用的普通账号运行。已验证 Python 3.12、Bubblewrap 0.12、`libseccomp.so.2`、`util-linux` 和系统 Python 3。部分发行版的 Bubblewrap 版本过低，先做[隔离检查](docs/sandbox.md)。隔离不可用时，服务会拒绝启动原生智能体。
 
 ```sh
 python3 -m venv .venv
@@ -66,7 +80,7 @@ Mimico 可以主动在对话里留言，未读时首页对话按钮会亮起。�
 
 ## 初次体验、联网搜索与连接服务
 
-如需在控制台配置模型、使用新手引导或联网搜索，可以按需启用这些扩展。
+Compose 已加载这些扩展。在 Linux 上手动启动时，可以按需添加以下参数。
 
 ```sh
 python -m mimico --extension integrations.welcome \
@@ -75,7 +89,7 @@ python -m mimico --extension integrations.welcome \
 
 [初次体验](docs/first-steps.md)从模型配置开始，允许跳过。猜名试玩使用隔离实例。完成后可以选一张卡片，改好第一个正式目标再提交。电商广告、模型优化、行业情报、开源运营和美股模拟交易都是可编辑的目标草稿。选择卡片不安装工具，不会直接操作账户。
 
-- 「设置 → 连接服务」和对话框的钥匙按钮可以配置模型地址、模型 ID 和密钥，也可以为搜索服务或业务工具输入凭据。弹窗保存的密钥仅在当前服务进程内存中生效。首次调用服务时才会验证，服务重启后要重新填写。
+- 打开「设置 → 连接服务」或点击对话框里的钥匙按钮，可填写模型地址、模型 ID、API 密钥及搜索和工具所需的凭据。弹窗会说明密钥的保存方式，也可在这里移除密钥。首次调用时验证连接。请勿把密钥写入目标或对话。
 - `web_search` 可选免密钥的 Mwmbl、自托管 SearXNG 或自备密钥的 Brave Search 和 Tavily。默认不向公开搜索服务发送查询。启用前请阅读[用途、许可和隐私限制](docs/first-steps.md#联网搜索与凭据)。
 
 普通 `python -m mimico` 不加载上述扩展。
@@ -120,18 +134,19 @@ Mimico 可以在 Python 程序里通过 `from mimico import tools` 发现和调�
 
 ## 部署约定
 
-默认只监听回环地址。控制台属于单一可信管理员，可执行代码、查看历史、触发已接入的业务操作。对外部署须在控制台前加认证及 TLS，并把 worker 路由按[设备文档](docs/connectors.md)独立保护。请勿直接公开服务端口。推荐单独的 Linux 账号或虚拟机，并为工作区限制磁盘、CPU 和内存。
+Compose 默认仅将控制台端口映射到宿主机的回环地址。控制台属于单一可信管理员，可执行代码、查看历史、触发已接入的业务操作。对外部署须在控制台前加认证及 TLS，并把 worker 路由按[设备文档](docs/connectors.md)独立保护。请勿直接公开服务端口。推荐单独的 Linux 账号或虚拟机，并为工作区限制磁盘、CPU 和内存。
 
 | 变量 | 默认 | 用途 |
 | --- | --- | --- |
-| `MIMICO_HOME` | `.var/` | SQLite、工作区、应用数据和可选的 `environment.json`。一个目录只运行一个进程 |
+| `MIMICO_HOME` | `.var/`，Compose 为 `/data` | SQLite、工作区、应用数据和可选的 `environment.json`。一个目录只运行一个进程 |
+| `MIMICO_VAULT_KEY_FILE` | 默认未设，Compose 为 `/keys/master` | 手动部署时可指定 `MIMICO_HOME` 之外、仅服务账号可读的 32 字节密钥文件，启用加密保存。未设置时，界面输入的密钥仅保留在内存中，重启后失效。 |
 | `MIMICO_TEMPLATE` | `default` | 仅 Native 初始化时使用 |
 | `MIMICO_MAX_AGENTS` | 16 | 包含主脑在内的未停止智能体上限 |
 | `MIMICO_TURNS` | 12 | DSH 每次活动成功推理次数上限，旧版为循环预算 |
 | `MIMICO_IDLE_SECONDS` | 0 | 设为至少 60 时，有活跃目标且未设闹钟的主脑会定期检查进度 |
 | `MIMICO_GGUF` | 空 | 本地 Qwen3 权重路径，优先于远端模型 |
 
-应用源码、消息和日志可能含业务信息。备份前先停服务并复制整个数据目录。恢复旧代码版本会保留现有业务数据。异常重启后，明确在等待模型回应的 DSH 活动可自动恢复。外部操作结果不确定时请先核对再恢复。
+应用源码、消息和日志可能含业务信息。先停服务再备份整个数据目录，启用加密保存后还需单独备份主密钥。恢复旧代码版本会保留现有业务数据。异常重启后，明确在等待模型回应的 DSH 活动可自动恢复。外部操作结果不确定时请先核对再恢复。
 
 [验收方法与边界](docs/verification.md) · [隔离机制](docs/sandbox.md) · [接入外部设备](docs/connectors.md) · [DeepSeek Harness](docs/dsh.md)
 

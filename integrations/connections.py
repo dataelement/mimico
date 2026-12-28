@@ -1,4 +1,4 @@
-"""Owner-configured destinations only. Session credentials never enter agent state."""
+"""Owner-configured destinations only. Credentials never enter agent state."""
 
 import os
 import re
@@ -11,6 +11,8 @@ from starlette.concurrency import run_in_threadpool
 
 from mimico.assets import valid
 from mimico.llm import ChatModel
+
+from .vault import Vault
 
 
 def add_service(app, name, *, label, host, fields, configure, connected, notice=None):
@@ -32,6 +34,10 @@ def add_service(app, name, *, label, host, fields, configure, connected, notice=
         configure,
         connected,
     )
+    # Some trusted hosts attach a service between create() and server startup.
+    restore = getattr(app.state, "restore_service", None)
+    if restore:
+        restore(name)
 
 
 def _valid_key(key):
@@ -89,6 +95,14 @@ def register(app):
     engine = app.state.engine
     assets = engine.assets
     lock = Lock()
+    vault = Vault(engine.s.home)
+
+    def persist(name, value):
+        try:
+            vault.save(name, value)
+        except OSError:
+            raise HTTPException(503, "Could not save owner connections") from None
+
     # A provider already supplied by the host remains under host control.
     defaults = None
     if engine.model is None:
@@ -112,6 +126,7 @@ def register(app):
     def status():
         service = getattr(app.state, "web_search", None)
         return {
+            "persistent": vault.persistent,
             "model": target,
             "services": [
                 {**public, "active": bool(connected())}
@@ -175,6 +190,7 @@ def register(app):
             if target is None:
                 raise invalid
             if clear:
+                persist("model", None)
                 engine.model = None
                 return {"ok": True}
             # Older clients send only a key for the original host defaults.
@@ -204,6 +220,7 @@ def register(app):
                 )
             except (ValueError, httpx.InvalidURL):
                 raise invalid from None
+            persist("model", {"base": new["base"], "model": new["id"], "key": key})
             engine.model = model
             target = new
             return {"ok": True}
@@ -220,13 +237,37 @@ def register(app):
             or not all(_valid_key(key) and key for key in values.values())
         ):
             raise invalid
-        # Never return an upstream response, exception body or credential.
-        try:
-            with lock:
-                configure(values)
-        except Exception:  # noqa: BLE001 - plugin errors may contain a secret
-            raise invalid from None
+        with lock:
+            try:
+                configure(dict(values))
+            except Exception:  # noqa: BLE001 - Keep plugin errors and credentials private.
+                # Never return a plugin response, exception body or credential.
+                raise invalid from None
+            record = {"host": public["host"], "fields": values} if values else None
+            try:
+                persist(provider, record)
+            except HTTPException:
+                previous = service_fields(public)
+                try:
+                    configure(dict(previous))
+                except Exception:  # noqa: BLE001 - Keep plugin errors and credentials private.
+                    raise HTTPException(503, "Could not restore service") from None
+                raise
         return {"ok": True}
+
+    def tool_binding(name):
+        spec = assets.external[name]
+        return {"url": spec["url"], "token_env": spec["token_env"]}
+
+    def service_fields(public):
+        saved = vault.get(public["id"])
+        if (
+            saved
+            and saved["host"] == public["host"]
+            and saved["fields"].keys() == public["fields"].keys()
+        ):
+            return saved["fields"]
+        return {}
 
     def apply(provider, key, clear, invalid):
         service = getattr(app.state, "web_search", None)
@@ -237,15 +278,62 @@ def register(app):
                 and (key or clear)
             ):
                 name = provider[5:]
+                persist(provider, None if clear else {**tool_binding(name), "key": key})
                 if clear:
                     assets.bearer_tokens.pop(name, None)
                 else:
                     assets.bearer_tokens[name] = key
             elif service and not clear:
                 try:
-                    service.configure(provider, key)
+                    service.configure(
+                        provider,
+                        key,
+                        before_change=lambda url: persist(
+                            "search", {"provider": provider, "url": url, "key": key}
+                        ),
+                    )
                 except (ValueError, KeyError):
                     raise invalid from None
             else:
                 raise invalid
         return {"ok": True}
+
+    def restore_service(name):
+        public, configure, connected = app.state.services[name]
+        values = service_fields(public)
+        if values:
+            try:
+                if not connected():
+                    configure(dict(values))
+            except Exception:  # noqa: BLE001 - Keep plugin errors and credentials private.
+                raise RuntimeError("Could not restore owner service") from None
+
+    def restore():
+        # Host-configured connections have priority. Never move a saved credential
+        # to a new destination, even if the extension kept its old display name.
+        saved = vault.get("model")
+        if saved and defaults is not None and engine.model is None:
+            base = saved["base"]
+            if base.startswith("https://") or base == defaults["base"]:
+                invalid = RuntimeError("Invalid saved model")
+                set_model(saved, saved["key"], False, invalid)
+
+        for name in tools:
+            saved = vault.get("tool/" + name)
+            if saved and tool_binding(name).items() <= saved.items():
+                assets.bearer_tokens[name] = saved["key"]
+
+        search = getattr(app.state, "web_search", None)
+        saved = vault.get("search")
+        if saved and search:
+            if search.destination(saved["provider"]) == saved["url"]:
+                search.configure(saved["provider"], saved["key"])
+            else:
+                search.configure("off")
+
+        for name in getattr(app.state, "services", {}):
+            restore_service(name)
+        app.state.restore_service = restore_service
+
+    if vault.persistent:
+        app.state.after_extensions.append(restore)

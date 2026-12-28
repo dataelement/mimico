@@ -60,6 +60,13 @@ const strings = {
     "Desactivar búsqueda",
     "Désactiver la recherche",
   ],
+  removeSearch: [
+    "Remove key and turn off search",
+    "移除密钥并关闭搜索",
+    "キーを削除して検索をオフにする",
+    "Borrar clave y desactivar búsqueda",
+    "Supprimer la clé et désactiver la recherche",
+  ],
   active: ["Configured", "已配置", "設定済み", "Configurado", "Configuré"],
   key: [
     "API key or token",
@@ -76,12 +83,19 @@ const strings = {
     "Las claves se guardan en la memoria del servidor hasta que se reinicie. Solo se usan con el servicio elegido. La primera solicitud comprueba la conexión.",
     "Clés gardées en mémoire jusqu’au redémarrage du serveur, uniquement pour le service choisi. La première requête teste la connexion.",
   ],
+  persistent: [
+    "This server encrypts your keys and restores them after a restart. You can remove them here. The first request tests the connection.",
+    "密钥会在服务器上加密保存，重启后自动恢复。你可以在这里移除密钥。首次请求时验证连接。",
+    "キーはサーバーで暗号化して保存され、再起動後に復元されます。ここで削除できます。最初のリクエストで接続を確認します。",
+    "El servidor cifra las claves y las recupera al reiniciarse. Puedes borrarlas aquí. La primera solicitud comprueba la conexión.",
+    "Le serveur chiffre les clés et les restaure au redémarrage. Vous pouvez les supprimer ici. La première requête teste la connexion.",
+  ],
   query: [
-    "Queries go to this provider. Changing providers clears the previous search key.",
-    "搜索词会发给所选服务商，切换会清除原来的搜索密钥。",
-    "検索語はこのサービスに送信されます。切り替えると以前の検索キーは消去されます。",
-    "El proveedor recibirá las consultas. Cambiarlo borra la clave anterior.",
-    "Le service reçoit les recherches. Tout changement efface la clé précédente.",
+    "Queries go to this provider. Switching providers or turning off search removes the current search key.",
+    "搜索词会发给所选服务商。切换服务商或关闭搜索会移除当前搜索密钥。",
+    "検索語はこのサービスに送信されます。サービスを切り替えるか検索をオフにすると、現在の検索キーは削除されます。",
+    "El proveedor recibirá las consultas. Cambiar de proveedor o desactivar la búsqueda borra la clave actual.",
+    "Ce service reçoit les recherches. Changer de fournisseur ou désactiver la recherche supprime la clé actuelle.",
   ],
   terms: [
     "Low-volume, noncommercial use only. Limited coverage. See terms.",
@@ -97,19 +111,13 @@ const strings = {
     "Posible secreto. No se envió. Bórralo del mensaje e introdúcelo por separado en un servicio de confianza.",
     "Secret possible. Envoi bloqué. Retirez-le du message et saisissez-le à part pour un service de confiance.",
   ],
-  saving: [
-    "Checking…",
-    "正在验证…",
-    "確認中…",
-    "Verificando…",
-    "Vérification…",
-  ],
+  saving: ["Applying…", "应用中…", "適用中…", "Aplicando…", "Application…"],
   saved: [
-    "Connected",
-    "已连接",
-    "接続しました",
-    "Conectado",
-    "Connexion établie",
+    "Connection settings updated",
+    "连接设置已更新",
+    "接続設定を更新しました",
+    "Conexión actualizada",
+    "Paramètres de connexion mis à jour",
   ],
   save: ["Apply", "应用", "適用", "Aplicar", "Appliquer"],
   clear: [
@@ -118,6 +126,13 @@ const strings = {
     "キーを削除",
     "Borrar clave",
     "Supprimer la clé",
+  ],
+  clearFields: [
+    "Remove credentials",
+    "移除全部凭据",
+    "認証情報を削除",
+    "Borrar credenciales",
+    "Supprimer les identifiants",
   ],
   close: ["Close", "关闭", "閉じる", "Cerrar", "Fermer"],
   error: [
@@ -132,6 +147,23 @@ function label(language, name) {
   return strings[name][["en", "zh", "ja", "es", "fr"].indexOf(language)];
 }
 export const connectionTitle = (language) => label(language, "title");
+
+// The host determines the storage mode. Never infer it from the deployment URL.
+export function connectionControls(language, persistent, item) {
+  if (!(item?.requires_key || item?.fields)) return { notice: "" };
+  const notice = label(language, persistent === true ? "persistent" : "info");
+  if (!item.active) return { notice };
+  return {
+    notice,
+    removeLabel: label(
+      language,
+      item.search ? "removeSearch" : item.fields ? "clearFields" : "clear",
+    ),
+    removal: item.search
+      ? { provider: "off" }
+      : { provider: item.id, clear: true },
+  };
+}
 export function looksSensitive(text) {
   return /(?:\b(?:sk-|tvly-|gh[pousr]_|github_pat_|xox[baprs]-)[\w-]{14,}|\bBearer\s+[a-z\d._~+\/=-]{10,}|\beyJ[\w-]{8,}\.[\w-]{6,}\.[\w-]{6,}|(?:api[_ -]?key(?:[_ -]?id)?|access[_ -]?token|token|(?:client[_ -]?)?secret(?:[_ -]?key)?|password|密钥|令牌|密码)["']?\s*[:=：]\s*["']?[a-z\d._~+\/=-]{8,}|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----)/i.test(
     text,
@@ -212,11 +244,11 @@ export async function openConnections(
       <label>${tr("modelId")}<input name="model" type="text" required maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     </fieldset>
     <small class="service-notice"></small><section class="credentials" hidden></section>
-    <label class="single" hidden><span></span><input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192"></label>
-    <small class="privacy">${enabled ? tr("info") : ""}</small>
+    <label class="single" hidden><span></span><input type="password" aria-describedby="credential-notice" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192"></label>
+    <small id="credential-notice" class="privacy"></small>
     <p hidden class="terms">${tr("query")} <a hidden href="https://mwmbl.org/terms" target="_blank" rel="noreferrer">${tr("terms")}</a></p>
     <small role="alert"></small>
-    <div><button type="button" class="remove" hidden>${tr("clear")}</button><button class="apply" hidden>${tr("save")}</button></div>
+    <div><button type="button" class="remove" hidden></button><button class="apply" hidden>${tr("save")}</button></div>
   </form>`;
   const el = (s) => d.querySelector(s);
   const select = el("select"),
@@ -282,7 +314,10 @@ export async function openConnections(
         search: true,
         active: p.id === data.search.provider,
       });
-    if (data.search.enabled) choices.push({ id: "off", name: tr("off") });
+    if (data.search.enabled) {
+      const paid = choices.some((c) => c.search && c.active && c.requires_key);
+      choices.push({ id: "off", name: tr(paid ? "removeSearch" : "off") });
+    }
   }
   if (!choices.length) {
     el(".privacy").textContent = tr("empty");
@@ -297,6 +332,7 @@ export async function openConnections(
         choice.id,
       ),
     );
+  let removal;
   function change() {
     const item = choices.find((c) => c.id === select.value);
     const isModel = item?.id === "model";
@@ -326,7 +362,11 @@ export async function openConnections(
     el(".single").hidden = !input.required;
     el(".terms").hidden = !item?.search;
     el(".terms a").hidden = item?.id !== "mwmbl";
-    clear.hidden = !(item?.active && !item.search);
+    const controls = connectionControls(language, data.persistent, item);
+    el(".privacy").textContent = controls.notice;
+    removal = controls.removal;
+    clear.hidden = !removal;
+    clear.textContent = controls.removeLabel || "";
     save.hidden = !item;
     if (isModel && !base.value) base.focus();
     else if (isModel && !model.value) model.focus();
@@ -346,10 +386,10 @@ export async function openConnections(
     };
   change();
   async function apply(remove) {
-    if (save.disabled || !select.value) return;
+    if (save.disabled || !select.value || (remove && !removal)) return;
     const fields = [...credentials.querySelectorAll("input")];
     const body = { provider: select.value };
-    if (remove) body.clear = true;
+    if (remove) Object.assign(body, removal);
     else if (fields.length)
       body.fields = Object.fromEntries(
         fields.map((field) => [field.dataset.field, field.value.trim()]),
@@ -394,7 +434,7 @@ export async function openConnections(
     try {
       await send(body);
       d.close();
-      await refresh(!remove && fields.length ? tr("saved") : "");
+      await refresh(tr("saved"));
     } catch {
       error.textContent = tr("error");
     } finally {

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import httpx
 
-from . import dsh, examples, harness, protocol, sandbox
+from . import container_runtime, dsh, examples, harness, protocol, sandbox
 from .assets import Assets, valid
 from .clm import CLM
 from .content import read_local
@@ -72,6 +72,12 @@ class Engine:
         self.limit = int(os.getenv("MIMICO_TURNS", "12"))
         self.max_agents = int(os.getenv("MIMICO_MAX_AGENTS", "16"))
         self.ready = sandbox.available()
+        if container_runtime.enabled() and not self.ready:
+            self.close()
+            raise RuntimeError(
+                "Docker worker probe failed. Check the local socket, image, "
+                "volume subpaths and resource limits (docs/docker.md)."
+            )
         self.dsh = harness.available()
         existing = self.s.all("SELECT runtime FROM agents WHERE id='root'")
         if profile == "auto":
@@ -513,6 +519,8 @@ class Engine:
 
     def cycle(self, aid):
         with self.dispatch:
+            if self.exiting:
+                return
             a, events = self._claim(aid)
             if not a:
                 return
@@ -554,12 +562,17 @@ class Engine:
                     goal_id=events[0].get("goal_id") if len(events) == 1 else None,
                 )
         except Exception as e:
-            self.finish(aid, concise(e), "error")
+            if not (self.exiting and a["runtime"] == "dsh"):
+                self.finish(aid, concise(e), "error")
         finally:
+            # Stopping the console can close the DSH pipe mid-request. Leave
+            # interrupted runs to the same checkpoint recovery as a power loss.
             self.s.execute(
                 """UPDATE agents SET active=0,status=CASE WHEN status='running'
-                THEN 'queued' ELSE status END WHERE id=?""",
+                THEN 'queued' ELSE status END WHERE id=?
+                AND NOT (? AND runtime='dsh' AND status='running')""",
                 aid,
+                self.exiting,
             )
 
     def _new_context(self, a, profile):

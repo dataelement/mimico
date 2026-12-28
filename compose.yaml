@@ -1,0 +1,41 @@
+name: mimico
+services:
+  console:
+    build: .
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    # The trusted bootstrap switches to UID 1000 before starting the console.
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,mode=1777
+    ports:
+      - "127.0.0.1:${MIMICO_PORT:-3000}:3000"
+    environment:
+      MIMICO_HOME: /data
+      MIMICO_DATA_VOLUME: ${COMPOSE_PROJECT_NAME}_data
+      MIMICO_WORKER_IMAGE: ${COMPOSE_PROJECT_NAME}-console
+      MIMICO_VAULT_KEY_FILE: /keys/master
+      TMPDIR: /data/tmp
+    volumes:
+      - data:/data
+      - keys:/keys
+      - type: bind
+        source: ${MIMICO_DOCKER_SOCKET:-/var/run/docker.sock}
+        target: /var/run/docker.sock
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-I", "-c", "import http.client; c=http.client.HTTPConnection('127.0.0.1',3000,timeout=3); c.request('GET','/'); assert c.getresponse().status==200"]
+      start_period: 45s
+      interval: 20s
+      timeout: 5s
+      retries: 3
+volumes:
+  data:
+    name: ${COMPOSE_PROJECT_NAME}_data
+  keys:

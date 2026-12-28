@@ -25,9 +25,23 @@ Vous choisissez la destination. Mimico trouve le chemin. Donnez à cet agent d�
 
 ## Démarrage rapide
 
-Sur une nouvelle instance, l’agent principal et les agents internes utilisent par défaut le profil `sdk-minimal` de [DeepSeek Harness (DSH)](docs/dsh.md). Utilisez un compte dédié sur une machine où Docker est installé localement. Si vous réutilisez un répertoire de données existant, Mimico conserve le moteur d’exécution d’origine.
+Nous recommandons **Docker Compose** sur une machine de confiance équipée de Docker Engine 26 ou ultérieur et d’une version récente de Compose V2. La console doit avoir accès au socket Docker. Pour un fonctionnement continu, choisissez un serveur toujours allumé. Pour des essais sur macOS ou Windows, utilisez Docker Desktop avec des conteneurs Linux. Seul Linux x86-64 a été testé. À la racine du dépôt, exécutez la commande suivante.
 
-Sur un hôte Linux qui autorise la création d’espaces de noms utilisateur sans privilèges, lancez Mimico avec un compte ordinaire. La configuration testée comprend Python 3.12, Bubblewrap 0.12, `libseccomp.so.2`, `util-linux` et le Python 3 du système. Certaines distributions fournissent une version trop ancienne de Bubblewrap. Commencez par [vérifier l’isolation](docs/sandbox.md). Si elle est indisponible, le service refuse de démarrer les agents natifs.
+```sh
+docker compose up -d --build
+```
+
+Ouvrez [http://127.0.0.1:3000/](http://127.0.0.1:3000/) pour connecter un modèle et [donner un objectif à Mimico](#donner-un-objectif-à-mimico). Compose charge le parcours de prise en main, les connexions et l’extension de recherche. La recherche sur le Web est désactivée au départ. Les exemples ne sont pas préinstallés.
+
+Arrêtez Mimico avec `docker compose stop` et relancez-le avec `docker compose up -d`. Mimico redémarre automatiquement avec Docker, sauf si vous l’avez arrêté manuellement.
+
+Compose conserve les paramètres de connexion chiffrés dans le volume `data` et la clé principale dans `keys`. Conservez ces deux volumes et sauvegardez-les séparément. **Évitez `docker compose down -v`**, qui les supprime tous les deux. Consultez le [guide de déploiement et de vérification avec Docker](docs/docker.md).
+
+Sur une nouvelle instance, l’agent principal et les agents internes utilisent par défaut le profil `sdk-minimal` de [DeepSeek Harness (DSH)](docs/dsh.md). Si vous réutilisez un répertoire de données existant, Mimico conserve le moteur d’exécution d’origine.
+
+### Installation manuelle facultative sur Linux avec exemples
+
+Sur un hôte Linux qui autorise la création d’espaces de noms utilisateur sans privilèges, lancez Mimico avec un compte dédié sans privilèges. La configuration testée comprend Python 3.12, Bubblewrap 0.12, `libseccomp.so.2`, `util-linux` et le Python 3 du système. Certaines distributions fournissent une version trop ancienne de Bubblewrap. Commencez par [vérifier l’isolation](docs/sandbox.md). Si elle est indisponible, le service refuse de démarrer les agents natifs.
 
 ```sh
 python3 -m venv .venv
@@ -66,7 +80,7 @@ Mimico peut prendre l’initiative de vous écrire. Le bouton de discussion s’
 
 ## Premiers pas, recherche sur le Web et connexions
 
-Activez les extensions dont vous avez besoin pour configurer un modèle dans la console, suivre le parcours de prise en main ou effectuer des recherches sur le Web.
+Compose charge déjà ces extensions. Pour un lancement manuel sur Linux, ajoutez celles dont vous avez besoin à la commande de démarrage.
 
 ```sh
 python -m mimico --extension integrations.welcome \
@@ -75,7 +89,7 @@ python -m mimico --extension integrations.welcome \
 
 Le parcours [Premiers pas](docs/first-steps.md) commence par la configuration du modèle. Vous pouvez passer cette étape. Le jeu du prénom se déroule dans une instance isolée. Une fois la partie terminée, choisissez une carte et adaptez le texte de votre premier objectif avant de l’envoyer. Les cinq cartes proposent des objectifs modifiables intitulés « Publicité e-commerce », « Améliorer un modèle prédictif », « Veille sectorielle », « Gérer un projet open source » et « Simulation sur actions américaines ». Sélectionner une carte n’installe aucun outil et ne déclenche aucune opération sur un compte.
 
-- Ouvrez « Paramètres → Connexions » ou cliquez sur le bouton en forme de clé dans la fenêtre de discussion. Vous pouvez y renseigner l’URL de base, l’identifiant du modèle et la clé API, ainsi que les identifiants des services de recherche ou des outils métier. Les clés saisies dans cette fenêtre restent uniquement en mémoire dans le processus en cours. Le service les vérifie au premier appel. Vous devrez les saisir à nouveau après chaque redémarrage.
+- Dans « Paramètres → Connexions » ou via l’icône de clé du chat, saisissez l’URL de base, l’identifiant du modèle, la clé API et les identifiants des services de recherche et des outils. La fenêtre précise comment les clés sont conservées et permet de les supprimer. Mimico vérifie la connexion au premier appel. Gardez les clés hors des objectifs et des messages.
 - Avec `web_search`, vous pouvez utiliser Mwmbl sans clé, héberger votre propre instance SearXNG ou fournir vos clés pour Brave Search et Tavily. Par défaut, aucune requête n’est envoyée aux services de recherche publics. Avant d’activer cette fonction, consultez les [conditions d’utilisation, les licences et les limites de confidentialité](docs/first-steps.md#联网搜索与凭据).
 
 La commande `python -m mimico` seule ne charge aucune de ces extensions.
@@ -122,20 +136,21 @@ Dans un programme Python, Mimico peut utiliser `from mimico import tools` pour d
 
 ## Déploiement
 
-Par défaut, le service écoute uniquement sur l’adresse de bouclage. La console est réservée à un seul administrateur de confiance. Elle permet d’exécuter du code, de consulter l’historique et de lancer des opérations sur les services métier connectés.
+Par défaut, Compose publie le port de la console uniquement sur l’adresse de bouclage de l’hôte. La console est réservée à un seul administrateur de confiance. Elle permet d’exécuter du code, de consulter l’historique et de lancer des opérations sur les services métier connectés.
 
 Pour un accès distant, imposez une authentification et une connexion TLS en amont de la console. Protégez séparément les routes des workers comme indiqué dans le [guide de connexion des appareils](docs/connectors.md). N’exposez jamais directement le port du service. Utilisez de préférence un compte Linux dédié ou une machine virtuelle dédiée et limitez les ressources allouées aux espaces de travail en matière de disque, de processeur et de mémoire.
 
 | Variable | Valeur par défaut | Rôle |
 | --- | --- | --- |
-| `MIMICO_HOME` | `.var/` | Répertoire de la base SQLite, des espaces de travail, des données des applications et du fichier facultatif `environment.json`. Un seul processus par répertoire |
+| `MIMICO_HOME` | `.var/`, `/data` avec Compose | Répertoire de la base SQLite, des espaces de travail, des données des applications et du fichier facultatif `environment.json`. Un seul processus par répertoire |
+| `MIMICO_VAULT_KEY_FILE` | Non définie, `/keys/master` avec Compose | Pour une installation manuelle, indiquez un fichier de clé privé de 32 octets en dehors de `MIMICO_HOME` pour activer le chiffrement. Sinon, les clés saisies dans la console restent en mémoire jusqu’au redémarrage. |
 | `MIMICO_TEMPLATE` | `default` | Utilisé uniquement à l’initialisation d’une instance Native |
 | `MIMICO_MAX_AGENTS` | 16 | Nombre maximal d’agents qui ne sont pas à l’arrêt, agent principal compris |
 | `MIMICO_TURNS` | 12 | Nombre maximal d’inférences réussies par réveil sous DSH. Dans les anciennes versions, cette valeur limite le nombre d’itérations de la boucle |
 | `MIMICO_IDLE_SECONDS` | 0 | À partir de 60 secondes, l’agent principal vérifie périodiquement son avancement s’il a un objectif actif et n’a programmé aucun réveil |
 | `MIMICO_GGUF` | Vide | Chemin vers les poids de Qwen3 en local. Le modèle local est prioritaire sur le modèle distant |
 
-Le code source des applications, les messages et les journaux peuvent contenir des données métier. Pour une sauvegarde, arrêtez le service puis copiez l’intégralité du répertoire de données. Le retour à une version antérieure du code conserve les données métier actuelles. Après un redémarrage imprévu, Mimico peut reprendre automatiquement les activités DSH dont l’état indique explicitement qu’elles attendaient une réponse du modèle. Si le résultat d’une opération externe est incertain, vérifiez-le avant de reprendre.
+Le code source des applications, les messages et les journaux peuvent contenir des données métier. Arrêtez le service puis sauvegardez tout le répertoire de données. Si le chiffrement est actif, sauvegardez la clé principale séparément. Le retour à une version antérieure du code conserve les données métier actuelles. Après un redémarrage imprévu, Mimico peut reprendre automatiquement les activités DSH dont l’état indique explicitement qu’elles attendaient une réponse du modèle. Si le résultat d’une opération externe est incertain, vérifiez-le avant de reprendre.
 
 [Procédure de vérification et limites](docs/verification.md) · [Mécanismes d’isolation](docs/sandbox.md) · [Connecter des appareils externes](docs/connectors.md) · [DeepSeek Harness](docs/dsh.md)
 

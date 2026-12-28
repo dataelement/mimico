@@ -1,0 +1,56 @@
+# Running Mimico with Docker Compose
+
+**English** / [简体中文](docker.zh-CN.md)
+
+Use a trusted Docker host. The console has access to the Docker socket and can control that engine. Keep the console private. Anyone who controls the engine can read both volumes.
+
+## Start and resume
+
+Use Docker Engine 26 or later with a current Compose V2 plugin. Prefer an up-to-date engine. On macOS or Windows, start Docker Desktop in Linux container mode. Only Linux x86-64 has been tested. Docker must support volume subpaths, resource limits and the local Unix socket. If that socket lives elsewhere, set `MIMICO_DOCKER_SOCKET` to its path.
+
+From the repository root, run the following command for initial setup or after a code update.
+
+```sh
+docker compose up -d --build
+```
+
+Open [Mimico](http://127.0.0.1:3000/) and configure a model. The console binds to host loopback only. Set `MIMICO_PORT` to change the published port. Use an authenticated tunnel or a reverse proxy with authentication and TLS for remote access. Keep the project name stable. The default is `mimico`. A different project name selects different volumes.
+
+| Operation | Command |
+| --- | --- |
+| Check readiness | `docker compose ps` |
+| Inspect startup errors | `docker compose logs --tail 60 console` |
+| Stop deliberately | `docker compose stop` |
+| Restart with existing data | `docker compose up -d` |
+
+The service uses `restart: unless-stopped`. After a reboot, Docker must start first. A local instance cannot work during sleep or shutdown. Use an always-on server when schedules matter. Reopening an existing goal does not require submitting it again.
+
+A pending model request with a saved checkpoint can resume. The scheduler processes overdue wake-ups after startup. Paused agents stay paused. Check external receipts before resuming an interrupted operation with an unknown outcome. The system cannot guarantee exactly-once execution across independent services.
+
+## Credentials and backups
+
+The console loads the connection, search and onboarding extensions. Search starts disabled. The server uses AES-256-GCM to encrypt the model address, ID and key, paid search credentials, configured tool tokens and registered service fields. The host decrypts them in memory before scheduling work. Removing a connection clears the current saved credential. It does not revoke credentials at the provider or erase backups.
+
+| Default volume | Contents |
+| --- | --- |
+| `mimico_data` | `/data` contains SQLite, goals, events, agent files, DSH sessions, apps and the encrypted `connections.enc` file. |
+| `mimico_keys` | `/keys/master` holds a private 32-byte key generated on first start. |
+
+**Never use `docker compose down -v` to restart.** It deletes both volumes. Stop the console before backing up. Keep the key backup separately protected. Restore both volumes with the original owner and permissions. If the key is missing or wrong, startup fails to protect existing ciphertext. Restore the matching key or replace the credentials at their providers. Encryption covers connection settings only. Protect messages and workspace data separately.
+
+The DSH worker and short-lived Python jobs get only their own volume subdirectories. They run without external networking, the Docker socket, the master key or the console database. Short jobs retain a system-call allowlist and time and resource limits. The console probes the worker before scheduling. Check Docker permissions, the local image and support for volume subpaths if this probe fails.
+
+## Existing Linux installations
+
+Manual installs can keep using the [Linux startup process](../README.md#quick-start). With `integrations.connections` enabled, set `MIMICO_VAULT_KEY_FILE` to an absolute path outside `MIMICO_HOME`. The file must contain exactly 32 random bytes, belong to the service user, have no group or other permissions and have no links. To initialize once, run as that service user in a private directory.
+
+```sh
+export MIMICO_VAULT_KEY_FILE="$HOME/.mimico-master"
+python3 -c 'import os; f=os.open(os.environ["MIMICO_VAULT_KEY_FILE"],os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600); os.write(f,os.urandom(32)); os.close(f)'
+```
+
+Keep this setting on every startup. Without a key file, new manual installations keep dialog credentials in memory. Re-enter any formerly memory-only credentials once. Host-managed credentials take priority. Compose creates separate volumes and does not import a manual installation automatically. Stop the old instance before connecting another one to the same external services.
+
+## Verification
+
+`python3 scripts/check_compose.py` from the repository root creates an isolated project, uses a local mock provider and real DSH workers, replaces the console, verifies credential, session and workspace recovery, removes credentials and restarts again. It deletes only its generated project and test volumes. The initial build needs network access. No real model key is required.

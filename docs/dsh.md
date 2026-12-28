@@ -4,6 +4,8 @@
 
 ## 启动新实例
 
+使用 [Docker Compose](docker.zh-CN.md) 可直接启动。以下是手动部署步骤。
+
 准备 [README](../README.zh-CN.md) 中的 Python 环境和隔离工具。安装本机 Docker，使用能访问 `/var/run/docker.sock` 的专用 Linux 账号。Docker 套接字权限很高，请将服务部署在可信环境中。仅在 rootless Docker 且需要将容器内 UID 0 映射到运行用户时，设置 `MIMICO_DSH_ROOTLESS_UID0=1`。
 
 从仓库根目录运行以下命令。地址和模型 ID 两项可以省略，稍后在控制台填写。使用支持工具调用的 OpenAI 兼容 Chat Completions 服务。
@@ -16,7 +18,7 @@ export MIMICO_MODEL=your-model-id
 python -m mimico --profile mimico --port 3001 --extension integrations.connections
 ```
 
-打开 [本机控制台](http://127.0.0.1:3001/)。通过「设置 → 连接服务」确认或编辑 API 根地址、模型 ID 并填入密钥，或在启动前通过密钥管理器注入 `OPENAI_API_KEY`。界面输入的密钥只在本次服务进程中有效。实际推理和业务 API 可能产生费用。主脑无需设置 `MIMICO_HARNESS` 或 `DEEPSEEK_API_KEY`。
+打开 [本机控制台](http://127.0.0.1:3001/)。通过「设置 → 连接服务」确认或编辑 API 根地址、模型 ID 并填入密钥，或在启动前通过密钥管理器注入 `OPENAI_API_KEY`。手动部署未配置主密钥时，界面输入的密钥只在本次服务进程中有效。实际推理和业务 API 可能产生费用。主脑无需设置 `MIMICO_HARNESS` 或 `DEEPSEEK_API_KEY`。
 
 在新目录运行 `python -m mimico` 默认使用上述 DSH 配置。指定 `--gguf` 或 `--profile native` 可在新目录使用旧内核。重启时不带 `--profile` 可自动沿用原目录的内核。显式指定冲突的内核会被拒绝。要并行试用，请选择不同的 `MIMICO_HOME` 和端口。旧会话没有自动转换。Python 嵌入调用可显式传入 `create(profile="mimico")` 或 `profile="auto"`，省略该参数时保留旧版默认值。
 
@@ -30,7 +32,7 @@ python -m mimico --profile mimico --port 3001 --extension integrations.connectio
 | [Live Context](../plugins/live-context/README.md) | 智能体用 `live_context({})` 获取可见事件 ID，再用 `start`、`end` 和 `text` 替换一段上下文。保留原始事件，保护系统消息和工具调用配对。与 DSH 自动压缩共存。 |
 | [工作区插件与回退](../plugins/revisions/README.md) | 智能体可以用 Bash 写入 `/work/mimico-plugin.mjs`，导出 `apply(ctx)`。下次唤醒时加载。初始化失败会尝试上一份能启动的版本，再尝试基础配置。失败源码保留，内容不变时跳过。 |
 
-回退只覆盖初始化。它不会撤销已经发生的交易、文件写入等操作，也不保证通过初始化的代码在业务上正确。工作区插件与 SDK 在同一容器内，能更改本智能体的状态。宿主使用 Bubblewrap 隔离另行发布的 Python 工具、看板和示例程序。外部设备的状态确认见[设备接入](connectors.md)。
+回退只覆盖初始化。它不会撤销已经发生的交易、文件写入等操作，也不保证通过初始化的代码在业务上正确。工作区插件与 SDK 在同一容器内，能更改本智能体的状态。手动部署使用 Bubblewrap 隔离 Python 工具、看板和示例程序，Compose 使用一次性工作容器。外部设备的状态确认见[设备接入](connectors.md)。
 
 [默认补丁](../profiles/mimico/cordis.patch.yml) 接入控制台已有的多目标队列。另提供独立的 [DSH 单目标补丁](../profiles/mimico/goal.patch.yml)，供直接使用 SDK 的开发者在单目标场景中启用官方 goal、tool-goal 和 goal-round-driver 插件。默认控制台未启用这套单目标驱动。
 
@@ -40,9 +42,9 @@ python -m mimico --profile mimico --port 3001 --extension integrations.connectio
 
 ## 更新已有实例
 
-先确认主脑和子智能体没有在途操作，记录目标状态、下一次唤醒时间和需要恢复的外部连接。准备好密钥，留出在下次唤醒前完成更新的时间。控制台输入的密钥随进程退出而失效，部分服务在重新连接时会发送新消息并提前唤醒主脑。
+先确认主脑和子智能体没有在途操作，记录目标状态、下一次唤醒时间和需要恢复的外部连接。准备好密钥，留出在下次唤醒前完成更新的时间。未开启持久化的密钥随进程退出而失效，部分服务在重新连接时会发送新消息并提前唤醒主脑。
 
-停止原进程后，备份整个 `MIMICO_HOME`，包括 SQLite、智能体工作区、SDK 会话、看板数据和扩展状态。用新版代码、原数据目录及相同的宿主扩展启动单个实例。核对目标、会话和唤醒时间，恢复连接并确认没有重复提交目标。不要让两个运行中的实例同时连接同一组业务接口。需要回退时，先核对外部操作结果，恢复数据库不会撤销外部操作。
+停止原进程后，单独备份启用持久化时使用的主密钥。备份整个 `MIMICO_HOME`，包括 SQLite、智能体工作区、SDK 会话、看板数据和扩展状态。用新版代码、原数据目录及相同的宿主扩展启动单个实例。核对目标、会话和唤醒时间，恢复连接并确认没有重复提交目标。不要让两个运行中的实例同时连接同一组业务接口。需要回退时，先核对外部操作结果，恢复数据库不会撤销外部操作。
 
 ## 故障恢复
 

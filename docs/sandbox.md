@@ -2,7 +2,11 @@
 
 `mimico.sandbox.run(workspace, command, stdin="", readonly=(), timeout=10)` 在一次性的 Linux 命名空间中运行 `/bin/sh -c`，将 UTF-8 输入从标准输入传入。返回 `code`、`stdout`、`stderr`。调用方只应在退出码为零时使用输出，应用层还需检查业务错误。
 
-## 部署
+## Docker Compose
+
+[Compose 部署](docker.zh-CN.md)使用一次性的 Docker 工作容器，保留独立进程空间、只读根目录、断网、系统调用白名单、资源和输出限制。仅挂载指定的数据卷子目录。短任务从标准输入读取命令和数据，独立看门狗限制执行时间，另留 20 秒启动预算。容器能看到镜像文件和自己的 /proc，无法看到控制台的文件系统和环境变量。启动探测失败时拒绝调度。
+
+## 手动部署
 
 已用 Linux x86-64、Bubblewrap 0.12、libseccomp.so.2、util-linux 的 prlimit、Debian 系统 Python 3 验证。主机需允许非特权用户创建 user、mount、pid、network 等命名空间。Bubblewrap 需支持 `--bind-fd`、`--ro-bind-fd`、`--disable-userns`。服务以普通用户运行，探测及实测命令如下。
 

@@ -25,9 +25,23 @@ Tú eliges el destino y Mimico decide cómo llegar. Dale a este agente de IA un 
 
 ## Inicio rápido
 
-En las instancias nuevas, el agente principal y los agentes internos se ejecutan de forma predeterminada con el perfil `sdk-minimal` de [DeepSeek Harness (DSH)](docs/dsh.md). Usa una cuenta dedicada con acceso a una instalación local de Docker. Si reutilizas un directorio de datos, la instancia conservará su motor de ejecución original.
+Recomendamos **Docker Compose** en un equipo de confianza con Docker Engine 26 o posterior y una versión reciente de Compose V2. La consola necesita acceso al socket de Docker. Para un uso continuo, utiliza un servidor que esté siempre encendido. Para pruebas locales en macOS o Windows, usa Docker Desktop con contenedores Linux. Solo se ha probado en Linux x86-64. Desde la raíz del repositorio, ejecuta el siguiente comando.
 
-Ejecuta los comandos con una cuenta de usuario normal en un equipo Linux que permita crear espacios de nombres de usuario sin privilegios. La configuración se ha probado con Python 3.12, Bubblewrap 0.12, `libseccomp.so.2`, `util-linux` y el intérprete de Python 3 del sistema. Algunas distribuciones incluyen una versión demasiado antigua de Bubblewrap. Haz primero la [comprobación del aislamiento](docs/sandbox.md). Si el aislamiento no está disponible, el servicio impedirá que se inicien los agentes nativos.
+```sh
+docker compose up -d --build
+```
+
+Abre [http://127.0.0.1:3000/](http://127.0.0.1:3000/) para conectar un modelo y [dar un objetivo a Mimico](#dar-un-objetivo-a-mimico). Compose carga la guía inicial, las conexiones y la extensión de búsqueda. La búsqueda web empieza desactivada. Los ejemplos no se preinstalan.
+
+Detén Mimico con `docker compose stop` y vuelve a iniciarlo con `docker compose up -d`. Al reiniciar Docker, Mimico se inicia automáticamente salvo que lo hayas detenido manualmente.
+
+Compose guarda la configuración cifrada de las conexiones en el volumen `data` y la clave maestra en `keys`. Conserva ambos volúmenes y haz copias de seguridad por separado. **Evita `docker compose down -v`** porque borra los dos volúmenes. Consulta la [guía de instalación y verificación con Docker](docs/docker.md).
+
+En las instancias nuevas, el agente principal y los agentes internos se ejecutan de forma predeterminada con el perfil `sdk-minimal` de [DeepSeek Harness (DSH)](docs/dsh.md). Si reutilizas un directorio de datos, la instancia conservará su motor de ejecución original.
+
+### Instalación manual opcional en Linux con ejemplos
+
+Ejecuta los comandos con una cuenta dedicada sin privilegios en un equipo Linux que permita crear espacios de nombres de usuario sin privilegios. La configuración se ha probado con Python 3.12, Bubblewrap 0.12, `libseccomp.so.2`, `util-linux` y el intérprete de Python 3 del sistema. Algunas distribuciones incluyen una versión demasiado antigua de Bubblewrap. Haz primero la [comprobación del aislamiento](docs/sandbox.md). Si el aislamiento no está disponible, el servicio impedirá que se inicien los agentes nativos.
 
 ```sh
 python3 -m venv .venv
@@ -66,7 +80,7 @@ Mimico puede escribirte por iniciativa propia. Si tienes mensajes sin leer, se i
 
 ## Primeros pasos, búsqueda web y conexiones
 
-Activa las extensiones que necesites para configurar el modelo desde la consola, seguir la guía inicial o buscar en internet.
+Compose carga estas extensiones automáticamente. Si ejecutas Mimico manualmente en Linux, añade las que necesites al comando de inicio.
 
 ```sh
 python -m mimico --extension integrations.welcome \
@@ -75,7 +89,7 @@ python -m mimico --extension integrations.welcome \
 
 La guía [Primeros pasos](docs/first-steps.md) comienza con la configuración del modelo. Puedes saltarte la guía. El juego de adivinar tu nombre se ejecuta en una instancia aislada. Al terminar, puedes elegir una tarjeta y editar tu primer objetivo real antes de enviarlo. Puedes elegir entre «Anuncios para tu tienda», «Mejorar un modelo de ML», «Seguir las novedades del sector», «Proyecto de código abierto» y «Simulación de bolsa en EE. UU.». Elegir una tarjeta no instala herramientas ni realiza operaciones en tu cuenta.
 
-- En «Ajustes → Conexiones» o con el botón de la llave del chat puedes configurar la URL base del servicio, el ID del modelo y la clave de API. También puedes introducir las credenciales de un servicio de búsqueda o de las herramientas que uses en tu actividad. Las claves que guardas en este diálogo solo se conservan en la memoria del proceso actual. Se validan en la primera llamada al servicio y tendrás que volver a introducirlas si lo reinicias.
+- En «Ajustes → Conexiones» o con el botón de la llave del chat, introduce la URL base, el ID del modelo, la clave de API y las credenciales de búsqueda y herramientas. El diálogo indica cómo se guardan las claves y permite borrarlas. Mimico verifica la conexión al usarla por primera vez. Evita incluir claves en los objetivos y mensajes.
 - Con `web_search` puedes usar Mwmbl sin clave, alojar tu propia instancia de SearXNG o usar Brave Search o Tavily con tu propia clave. De forma predeterminada, no se envían consultas a servicios de búsqueda públicos. Antes de activar la búsqueda, consulta las [condiciones de uso, las licencias y las restricciones de privacidad](docs/first-steps.md#联网搜索与凭据).
 
 El comando `python -m mimico` por sí solo no carga estas extensiones.
@@ -120,18 +134,19 @@ Con `from mimico import tools`, Mimico puede descubrir herramientas y llamarlas 
 
 ## Despliegue
 
-De forma predeterminada, el servicio solo escucha en la interfaz de bucle local. La consola está pensada para un único administrador de confianza, que puede ejecutar código, consultar el historial e iniciar operaciones en los servicios conectados. Si vas a permitir el acceso desde el exterior, añade una capa de autenticación y TLS delante de la consola. Protege por separado las rutas de los procesos de trabajo (worker) según la [documentación de los dispositivos](docs/connectors.md). No expongas directamente el puerto del servicio. Se recomienda usar una cuenta de Linux o una máquina virtual dedicada y limitar el espacio en disco, la CPU y la memoria del espacio de trabajo.
+Compose publica el puerto de la consola solo en la interfaz de bucle local del host de forma predeterminada. La consola está pensada para un único administrador de confianza, que puede ejecutar código, consultar el historial e iniciar operaciones en los servicios conectados. Si vas a permitir el acceso desde el exterior, añade una capa de autenticación y TLS delante de la consola. Protege por separado las rutas de los procesos de trabajo (worker) según la [documentación de los dispositivos](docs/connectors.md). No expongas directamente el puerto del servicio. Se recomienda usar una cuenta de Linux o una máquina virtual dedicada y limitar el espacio en disco, la CPU y la memoria del espacio de trabajo.
 
 | Variable | Valor predeterminado | Uso |
 | --- | --- | --- |
-| `MIMICO_HOME` | `.var/` | Almacena la base de datos SQLite, los espacios de trabajo, los datos de las aplicaciones y el archivo opcional `environment.json`. Ejecuta un solo proceso por directorio. |
+| `MIMICO_HOME` | `.var/`, `/data` con Compose | Almacena la base de datos SQLite, los espacios de trabajo, los datos de las aplicaciones y el archivo opcional `environment.json`. Ejecuta un solo proceso por directorio. |
+| `MIMICO_VAULT_KEY_FILE` | Sin definir, `/keys/master` con Compose | En una instalación manual, indica un archivo de clave privado de 32 bytes fuera de `MIMICO_HOME` para activar el cifrado. Sin él, las claves de la consola se conservan en memoria hasta el reinicio. |
 | `MIMICO_TEMPLATE` | `default` | Solo se usa al inicializar una instancia Native. |
 | `MIMICO_MAX_AGENTS` | 16 | Número máximo de agentes que no se han detenido, incluido el agente principal. |
 | `MIMICO_TURNS` | 12 | Número máximo de inferencias completadas con éxito en cada activación de DSH. En el motor anterior limita las iteraciones del bucle. |
 | `MIMICO_IDLE_SECONDS` | 0 | Con un valor de al menos 60 segundos, el agente principal revisa periódicamente el progreso si tiene objetivos activos y no hay ninguna alarma programada. |
 | `MIMICO_GGUF` | Vacío | Ruta a los pesos locales de Qwen3. El modelo local tiene prioridad sobre el remoto. |
 
-El código fuente de las aplicaciones, los mensajes y los registros pueden contener información de tu actividad. Para hacer una copia de seguridad, detén primero el servicio y copia todo el directorio de datos. Al restaurar una versión anterior del código se conservan los datos actuales de las aplicaciones. Tras un reinicio inesperado, las tareas de DSH pueden reanudarse automáticamente si consta que estaban esperando una respuesta del modelo. Si desconoces el resultado de una operación externa, compruébalo antes de reanudar la tarea.
+El código fuente de las aplicaciones, los mensajes y los registros pueden contener información de tu actividad. Detén el servicio y copia todo el directorio de datos. Si usas cifrado, haz una copia de la clave maestra por separado. Al restaurar una versión anterior del código se conservan los datos actuales de las aplicaciones. Tras un reinicio inesperado, las tareas de DSH pueden reanudarse automáticamente si consta que estaban esperando una respuesta del modelo. Si desconoces el resultado de una operación externa, compruébalo antes de reanudar la tarea.
 
 [Pruebas de aceptación y limitaciones](docs/verification.md) · [Mecanismos de aislamiento](docs/sandbox.md) · [Conectar dispositivos externos](docs/connectors.md) · [DeepSeek Harness](docs/dsh.md)
 

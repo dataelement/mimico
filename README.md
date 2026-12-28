@@ -25,7 +25,21 @@ You pick the destination. Mimico finds a way across. Give this AI agent a goal a
 
 ## Quick start
 
+Use **Docker Compose** on a trusted host with Docker Engine 26+ and a recent Compose V2. The console needs access to the Docker socket. For continuous operation, use an always-on server. For local trials on macOS or Windows, use Docker Desktop with Linux containers. Only Linux x86-64 has been tested. Run this from the repository root.
+
+```sh
+docker compose up -d --build
+```
+
+Open [http://127.0.0.1:3000/](http://127.0.0.1:3000/) to connect a model and [give Mimico a goal](#give-mimico-a-goal). Compose loads onboarding, connections, and the search extension. Web search is initially disabled and no examples are preinstalled.
+
+Use `docker compose stop` to stop Mimico and `docker compose up -d` to start it again. When Docker restarts, Mimico starts automatically unless you stopped it manually.
+
+Compose stores encrypted connection settings in `data` and the master key in `keys`. Preserve both volumes and back them up separately. **Avoid `docker compose down -v`**, which deletes both. See [Docker setup and verification](docs/docker.md).
+
 New instances run the lead agent and internal agents on the `sdk-minimal` profile of [DeepSeek Harness (DSH)](docs/dsh.md). Existing data directories keep their original runtime.
+
+### Alternative setup on Linux with examples
 
 Use a dedicated, non-root account on a Linux host with local Docker and unprivileged user namespaces enabled. Mimico has been tested with Python 3.12, Bubblewrap 0.12, `libseccomp.so.2`, `util-linux`, and the system Python 3. Some distributions ship older versions of Bubblewrap. Run the [sandbox check](docs/sandbox.md) below before starting the service. Native agents cannot start without isolation.
 
@@ -66,7 +80,7 @@ Mimico can initiate a conversation. The chat button lights up when you have an u
 
 ## Onboarding, web search, and connections
 
-Enable any of these optional extensions when starting the service. Running `python -m mimico` on its own loads none of them.
+Compose loads these extensions automatically. For a manual Linux install, add the extensions you need to the launch command. Running `python -m mimico` alone loads none of them.
 
 ```sh
 python -m mimico --extension integrations.welcome \
@@ -75,7 +89,7 @@ python -m mimico --extension integrations.welcome \
 
 [First steps](docs/first-steps.md) starts with model setup. You can skip the walkthrough. The name-guessing game runs in an isolated instance. Afterwards, pick a goal card and edit the draft before submitting it. The cards cover e-commerce advertising, model optimization, industry monitoring, open source project maintenance, and paper trading in US stocks. Selecting a card only fills in the goal editor.
 
-- **Settings → Connections** and the key icon in chat open a dialog for the model’s base URL, model ID, API key, and credentials for search services and other tools. The standard extension keeps credentials in server memory and checks them on first use. Re-enter them after restarting the service. Keep secrets out of goals and chat messages.
+- Open **Settings → Connections** or click the key in chat to enter the model URL, model ID, API key, or credentials for search and tools. The dialog shows how keys are stored and lets you remove them. Mimico tests the connection on first use. Keep secrets out of goals and chat.
 - `web_search` supports Mwmbl without a key, self-hosted SearXNG, and Brave Search or Tavily with your own API key. Mimico sends no queries to public search services by default. Review the [usage, licensing, and privacy limits](docs/first-steps.md#联网搜索与凭据) before enabling search.
 
 ## Connect a model
@@ -118,18 +132,19 @@ With `from mimico import tools`, a Python program can discover authorized tools,
 
 ## Deployment
 
-Mimico listens on the loopback interface by default. The console gives one trusted administrator access to code execution, history, and connected services. Before allowing remote access, put authentication and TLS in front of the console and protect worker routes separately as described in the [device guide](docs/connectors.md). Never expose the service port directly. Use a dedicated Linux account or virtual machine and limit disk, CPU, and memory usage for workspaces.
+Compose publishes the console port on the host’s loopback interface by default. The console gives one trusted administrator access to code execution, history, and connected services. Before allowing remote access, put authentication and TLS in front of the console and protect worker routes separately as described in the [device guide](docs/connectors.md). Never expose the service port directly. Use a dedicated Linux account or virtual machine and limit disk, CPU, and memory usage for workspaces.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `MIMICO_HOME` | `.var/` | Stores SQLite, workspaces, app data, and optional `environment.json`. Run one process per directory. |
+| `MIMICO_HOME` | `.var/`, `/data` in Compose | Stores SQLite, workspaces, app data, and optional `environment.json`. Run one process per directory. |
+| `MIMICO_VAULT_KEY_FILE` | Unset, `/keys/master` in Compose | For manual installs, point to a private 32-byte key file outside `MIMICO_HOME` to enable encrypted storage. Otherwise keys entered in the console stay in memory until restart. |
 | `MIMICO_TEMPLATE` | `default` | Used only when initializing a Native instance. |
 | `MIMICO_MAX_AGENTS` | 16 | Maximum number of agents that have not stopped, including the lead agent. |
 | `MIMICO_TURNS` | 12 | Maximum successful model calls per DSH wake-up. The legacy runtime uses this as its loop budget. |
 | `MIMICO_IDLE_SECONDS` | 0 | Set to at least 60 for periodic checks when the lead agent has active goals and no scheduled wake-up. |
 | `MIMICO_GGUF` | Unset | Path to local Qwen3 weights. Takes precedence over the remote model. |
 
-App source code, messages, and logs may contain sensitive business data. Stop the service before backing up the entire data directory. Rolling back code keeps current app data. After an unexpected restart, DSH can automatically resume a run that was waiting for a model response. If the outcome of an external action is uncertain, verify it before resuming.
+App source code, messages, and logs may contain sensitive business data. Stop the service, back up the entire data directory, and keep a separate backup of the master key if encryption is enabled. Rolling back code keeps current app data. After an unexpected restart, DSH can automatically resume a run that was waiting for a model response. If the outcome of an external action is uncertain, verify it before resuming.
 
 [Verification and limitations](docs/verification.md) · [Sandboxing](docs/sandbox.md) · [External devices](docs/connectors.md) · [DeepSeek Harness](docs/dsh.md)
 

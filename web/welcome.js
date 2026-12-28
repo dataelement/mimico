@@ -77,7 +77,8 @@ python -m mimico --extension integrations.welcome</pre>
   return `<h1>${w.intro}</h1><p>${w.introBody}</p>
   ${box(w.ready, game.model)}
   <p class="hint">${w.modelHint}</p>
-  ${btn("name", w.play)}`;
+  ${btn("name", w.play)}
+  ${modelTarget ? btn("connect", connectionTitle(language), true) : ""}`;
 }
 function nameEntry() {
   return `<h1>${w.name}</h1><p>${w.nameHint}</p>
@@ -207,10 +208,7 @@ async function perform(action, body) {
     if (action === "check") {
       const state = await request("state");
       hasConnections = state.connections;
-      modelTarget =
-        hasConnections &&
-        !state.model &&
-        !!(await request("connections")).model;
+      modelTarget = hasConnections && !!(await request("connections")).model;
       firstGoal = !state.goals.some((g) => g.author === "human");
       if (state.start_page !== location.pathname) throw Error(w.noGuide);
     }
@@ -286,7 +284,9 @@ $("#step").onclick = (e) => {
         if (location.hash === "#goals" || view === "finish") view = "finish";
         render();
       },
-      { initial: game.model || !modelTarget ? "" : "model" },
+      {
+        initial: modelTarget && (view === "intro" || !game.model) ? "model" : "",
+      },
     );
   if (action === "check") return perform(action);
   if (action === "continue" || action === "stop") return perform(action, {});

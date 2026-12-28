@@ -21,6 +21,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from . import container_runtime
 from .pipes import Channel, ProtocolError
 
 _MAX_OUTPUT = 256 * 1024
@@ -109,14 +110,15 @@ def _memfd(stack, label):
     return fd
 
 
-def _filter(fd: int) -> None:
-    """Compile a native-ABI BPF filter. bwrap loads it just before exec."""
+def _filter(fd: int | None) -> None:
+    """Export a filter for bwrap or apply it in a disposable worker child."""
     lib = c.CDLL("libseccomp.so.2")
     lib.seccomp_init.restype = c.c_void_p
     lib.seccomp_init.argtypes = (c.c_uint32,)
     lib.seccomp_release.argtypes = (c.c_void_p,)
     lib.seccomp_syscall_resolve_name.argtypes = (c.c_char_p,)
     lib.seccomp_export_bpf.argtypes = (c.c_void_p, c.c_int)
+    lib.seccomp_load.argtypes = (c.c_void_p,)
 
     class Comparison(c.Structure):
         _fields_ = [
@@ -158,9 +160,13 @@ def _filter(fd: int) -> None:
         # libc can fall back to clone. Reject namespace, ptrace and parent flags.
         rule("clone3", deny | errno.ENOSYS)
         rule("clone", allow, Comparison(0, 7, 0x7E02A000, 0))  # SCMP_CMP_MASKED_EQ
-        if lib.seccomp_export_bpf(ctx, fd):
-            raise RuntimeError("seccomp export failed")
-        os.lseek(fd, 0, os.SEEK_SET)
+        if fd is None:
+            if lib.seccomp_load(ctx):
+                raise RuntimeError("seccomp load failed")
+        else:
+            if lib.seccomp_export_bpf(ctx, fd):
+                raise RuntimeError("seccomp export failed")
+            os.lseek(fd, 0, os.SEEK_SET)
     finally:
         lib.seccomp_release(ctx)
 
@@ -363,7 +369,7 @@ def run(
     own work. The independent command watchdog cannot interrupt host Python.
     """
     try:
-        if not 0 < timeout <= 300 or len(command.encode()) > 120000:
+        if not 0 < timeout <= 300 or len(command.encode()) > 120000 or "\0" in command:
             raise ValueError("invalid timeout or command length")
         data = stdin.encode()
         if len(data) > _MAX_INPUT or len(readonly) > 16:
@@ -377,21 +383,32 @@ def run(
             ro_fds = [_directory(stack, p) for p in inputs]
             for fd in [work_fd, *ro_fds]:
                 _validate_tree(fd)
-            bpf = _memfd(stack, "filter")
-            _filter(bpf)
-            inp = _memfd(stack, "stdin")
-            if os.write(inp, data) != len(data):
-                raise OSError("short stdin write")
-            os.lseek(inp, 0, os.SEEK_SET)
-            channel = sdk_fd = None
-            pass_fds = (work_fd, *ro_fds, bpf)
+            container = container_runtime.enabled()
+            channel = sdk = sdk_fd = None
             if program is not None:
-                temp = tempfile.TemporaryDirectory(prefix="mimico-sdk-", dir="/tmp")
+                temp = tempfile.TemporaryDirectory(
+                    prefix="mimico-sdk-", dir=None if container else "/tmp"
+                )
                 sdk = Path(stack.enter_context(temp))
                 if any(sdk.is_relative_to(p) for p in (work, *inputs)):
                     raise ValueError("SDK overlaps a command mount")
                 sdk_fd = _directory(stack, sdk)
                 channel = Channel(stack, sdk_fd, program)
+            inp = _memfd(stack, "stdin")
+            if container:
+                # Keep the command out of Docker's arguments and metadata.
+                data = command.encode() + b"\0" + data
+            if os.write(inp, data) != len(data):
+                raise OSError("short stdin write")
+            os.lseek(inp, 0, os.SEEK_SET)
+            if container:
+                from .container_job import launch
+
+                return launch(work, inputs, sdk, channel, inp, timeout)
+            bpf = _memfd(stack, "filter")
+            _filter(bpf)
+            pass_fds = (work_fd, *ro_fds, bpf)
+            if sdk_fd is not None:
                 pass_fds += (sdk_fd,)
             args = _command(work_fd, ro_fds, bpf, timeout, command, sdk_fd)
             deadline = time.monotonic() + timeout

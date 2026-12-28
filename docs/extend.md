@@ -148,6 +148,6 @@ def register(app):
 
 ## 为外部服务提供多个凭据字段
 
-可信宿主模块可以在自己的 `register(app)` 中调用 `integrations.connections.add_service`，传入服务标识、显示名 `label`、固定目标 `host`、字段名到显示标签的字典 `fields`、配置函数 `configure` 和布尔状态函数 `connected`。可用 `notice` 传入按界面语言组织的说明。启动时同时启用 `--extension integrations.connections`。控制台的 `/#connect/服务标识` 链接可以直接打开相应弹窗。`/#connect/model` 用于模型配置，请为自定义服务选择其他标识。
+可信宿主模块可以在自己的 `register(app)` 中调用 `integrations.connections.add_service`，传入服务标识、显示名 `label`、固定目标 `host`、字段名到显示标签的字典 `fields`、配置函数 `configure` 和布尔状态函数 `connected`。请按接收方固定 `host` 和服务标识，变更后原凭据不会转移到新服务。恢复时可能再次调用 `configure`，配置函数不要执行业务操作。可用 `notice` 传入按界面语言组织的说明。启动时同时启用 `--extension integrations.connections`。控制台的 `/#connect/服务标识` 链接可以直接打开相应弹窗。`/#connect/model` 用于模型配置，请为自定义服务选择其他标识。
 
-配置函数只在宿主内运行。它接收全部声明字段，空字典表示移除连接。应在切换前验证新凭据，将密钥保留在进程内存，拒绝重定向并限制服务端接口与返回字段。模型和看板只能通过另行授权的工具读取必要的业务结果。请勿通过网址、异常、日志或回执传递密钥。
+配置函数只在宿主内运行。它接收全部声明字段，空字典表示移除连接。应在切换前验证新凭据，由[连接扩展](docker.zh-CN.md)负责可选的加密存储，拒绝重定向并限制服务端接口与返回字段。模型和看板只能通过另行授权的工具读取必要的业务结果。请勿通过网址、异常、日志或回执传递密钥。

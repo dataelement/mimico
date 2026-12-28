@@ -198,8 +198,16 @@ def create(home=None, model=None, *, extensions=(), profile=None):
         raise HTTPException(404)
 
     # Only the host chooses which code runs outside the agent sandbox.
-    for register in extensions:
-        register(app)
+    app.state.after_extensions = []
+    try:
+        for register in extensions:
+            register(app)
+        # Resolve dependencies before any pending wake-up can run.
+        for ready in app.state.after_extensions:
+            ready()
+    except Exception:
+        engine.close()
+        raise
     app.mount("/examples/ui", StaticFiles(directory=ROOT / "examples" / "ui"))
     app.mount("/", StaticFiles(directory=ROOT / "web", html=True))
     return app
