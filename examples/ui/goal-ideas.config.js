@@ -31,6 +31,11 @@ export const goalIdeas = {
         title: "US paper trading",
         text: "Trade US stocks only in Alpaca Paper Trading (https://paper-api.alpaca.markets) using IEX market data. Read the paper account’s actual starting equity before trading. Choose your strategy and aim to keep maximum drawdown at or below 10%. Build a dashboard showing cumulative returns versus SPY and drawdowns. Never trade live or write down API keys.",
       },
+      {
+        id: "x",
+        title: "Grow my X account",
+        text: "Grow my X (Twitter) account organically by sharing practical tips for AI developers. Each week, review post views, follower growth and questions in replies. Use those findings to propose a posting schedule and draft 3 original posts. Publish each post only after I approve it.",
+      },
     ],
   },
   zh: {
@@ -63,6 +68,11 @@ export const goalIdeas = {
         id: "paper",
         title: "量化交易 · 美股模拟盘",
         text: "仅在 Alpaca Paper Trading（https://paper-api.alpaca.markets）做美股模拟交易，使用 IEX 行情。交易前从模拟账户读取实际起始净值。自主选择策略，力争把最大回撤控制在 10% 以内。搭建看板，对比组合与 SPY 的累计收益曲线，展示回撤变化。禁止实盘交易，不要写入密钥。",
+      },
+      {
+        id: "x",
+        title: "X 账号运营",
+        text: "帮我运营 X（Twitter）账号，分享 AI 开发实战经验，吸引更多开发者主动关注。每周查看帖子浏览量、粉丝增长和评论里的问题，据此调整选题，拟定发布计划并起草 3 条原创帖子。每条都要经我确认后才能发布。",
       },
     ],
   },
@@ -97,6 +107,11 @@ export const goalIdeas = {
         title: "米国株の模擬取引",
         text: "Alpaca Paper Trading（https://paper-api.alpaca.markets）でのみ、IEX の相場データを使って米国株の模擬取引を行ってください。取引前に模擬口座から実際の純資産額を取得し、初期値としてください。戦略は自由に選び、最大ドローダウンを 10% 以内に抑えることを目指してください。累積リターンを SPY と比較し、ドローダウンの推移も示すダッシュボードを作ってください。実取引と API キーの記録は禁止です。",
       },
+      {
+        id: "x",
+        title: "X アカウント運用",
+        text: "AI 開発者向けに実践的なヒントを発信し、X（Twitter）で広告に頼らずフォロワーを増やしてください。毎週、表示回数、フォロワーの増減、返信に寄せられた質問をもとにテーマを見直し、投稿予定とオリジナルの投稿案を 3 件作成してください。投稿ごとに私の承認を得てから公開してください。",
+      },
     ],
   },
   es: {
@@ -130,6 +145,11 @@ export const goalIdeas = {
         title: "Simulación de bolsa en EE. UU.",
         text: "Simula la compraventa de acciones de EE. UU. solo en Alpaca Paper Trading (https://paper-api.alpaca.markets) con datos de IEX. Antes de operar, consulta el valor neto inicial de la cuenta simulada. Elige la estrategia e intenta limitar la caída máxima al 10 %. Crea un panel que compare la rentabilidad acumulada con la de SPY y muestre las caídas. No operes con dinero real ni registres claves de API.",
       },
+      {
+        id: "x",
+        title: "Gestionar mi cuenta de X",
+        text: "Atrae seguidores a mi cuenta de X (Twitter) sin pagar publicidad. Comparte consejos prácticos para desarrolladores de IA. Cada semana, revisa las visualizaciones, el crecimiento de seguidores y las preguntas en las respuestas. Usa esos datos para ajustar los temas, proponer un calendario y redactar 3 publicaciones originales. Publica cada una solo con mi aprobación previa.",
+      },
     ],
   },
   fr: {
@@ -162,6 +182,11 @@ export const goalIdeas = {
         id: "paper",
         title: "Simulation sur actions américaines",
         text: "Simule les transactions sur actions américaines uniquement dans Alpaca Paper Trading (https://paper-api.alpaca.markets) avec les données d’IEX. Avant tout ordre, relève la valeur nette initiale du compte simulé. Choisis ta stratégie et vise une baisse maximale de 10 % ou moins. Crée un tableau de bord qui compare le rendement cumulé à celui de SPY et montre les baisses depuis les sommets. N’envoie aucun ordre réel et ne consigne aucune clé API.",
+      },
+      {
+        id: "x",
+        title: "Animer mon compte X",
+        text: "Développe mon audience sur X (Twitter) sans publicité payante avec des conseils pratiques pour les développeurs en IA. Chaque semaine, analyse les vues, l’évolution du nombre d’abonnés et les questions reçues. Adapte les sujets, propose un calendrier et rédige 3 posts originaux. Attends mon accord avant de publier chaque post.",
       },
     ],
   },
@@ -205,6 +230,11 @@ export const icons = {
    <path fill="currentColor" d="M8 2h1v10H8zM7 4h3v6H7z"/>
    <path fill="#ffdae9" d="M7 4h3v1H7z"/>
    <path fill="#d65a8a" d="M7 9h3v1H7z"/>`,
+  // A speech bubble with a pixel X
+  x: `<path fill="#427e9b" d="M3 2h10v1h1v1h1v7h-1v1h-1v1H8v1H7v1H5v-2H3v-1H2v-1H1V4h1V3h1z"/>
+   <path fill="currentColor" d="M3 1h10v1h1v1h1v7h-1v1h-1v1H8v1H7v1H5v-2H3v-1H2v-1H1V3h1V2h1z"/>
+   <path fill="#d7fff7" d="M3 1h9v1H3zM2 2h1v1H2zM1 3h1v5H1z"/>
+   <path fill="#1e2750" d="M4 3h2v1h1v1h2V4h1V3h2v1h-1v1h-1v1H9v1h1v1h1v1h1v1h-2V9H9V8H7v1H6v1H4V9h1V8h1V7h1V6H6V5H5V4H4z"/>`,
 };
 
 export function suggestions(language) {

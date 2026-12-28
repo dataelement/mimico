@@ -53,9 +53,15 @@
   --ink: #abf784;
   --light: #8df28113;
 }
-.goal-ideas > button[data-idea]:last-child:nth-child(odd) {
+.goal-ideas > button[data-idea-id="paper"] {
   --ink: #ff95c4;
   --light: #fc70b81a;
+}
+.goal-ideas > button[data-idea-id="x"] {
+  --ink: #78f2db;
+  --light: #50e3d51a;
+}
+.goal-ideas > button[data-idea]:last-child:nth-child(odd) {
   grid-column: 1 / -1;
   min-height: 56px;
 }

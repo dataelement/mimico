@@ -87,7 +87,7 @@ python -m mimico --extension integrations.welcome \
   --extension integrations.search --extension integrations.connections
 ```
 
-[初次体验](docs/first-steps.md)从模型配置开始，允许跳过。猜名试玩使用隔离实例。完成后可以选一张卡片，改好第一个正式目标再提交。电商广告、模型优化、行业情报、开源运营和美股模拟交易都是可编辑的目标草稿。选择卡片不安装工具，不会直接操作账户。
+[初次体验](docs/first-steps.md)先选择语言，再接入模型，随时可以跳过。猜名试玩使用隔离实例。完成后可以选一张卡片，改好第一个正式目标再提交。电商广告、模型优化、行业情报、开源运营、美股模拟交易和 X 账号运营都是可编辑的目标草稿。选择卡片不安装工具，不会直接操作账户。
 
 - 打开「设置 → 连接服务」或点击对话框里的钥匙按钮，可填写模型地址、模型 ID、API 密钥及搜索和工具所需的凭据。弹窗会说明密钥的保存方式，也可在这里移除密钥。首次调用时验证连接。请勿把密钥写入目标或对话。
 - `web_search` 可选免密钥的 Mwmbl、自托管 SearXNG 或自备密钥的 Brave Search 和 Tavily。默认不向公开搜索服务发送查询。启用前请阅读[用途、许可和隐私限制](docs/first-steps.md#联网搜索与凭据)。

@@ -104,9 +104,15 @@ def check_model_link(pg, base, host):
 
 def check(out, *, preset=True):
     model = Model()
+    first_guess = threading.Event()
+
+    def start_guessing():
+        assert first_guess.wait(15)
+        return guess("alan", strategy="先试几个常见字母。")
+
     model.steps = [
-        guess("alan"),
-        {"role": "assistant", "content": "One more try?"},
+        start_guessing,
+        {"role": "assistant", "content": "再试一次？"},
         guess("anna"),
         {"role": "assistant", "content": "Hello Anna!"},
     ]
@@ -192,7 +198,30 @@ def check(out, *, preset=True):
 
             pg.goto(base)
             pg.wait_for_url("**/welcome.html")
+            step("language")
+            assert pg.locator("[data-language]").count() == 5
+            assert not pg.is_visible("#lang")
+            assert not pg.is_visible('[data-act="connect"]')
+            snap("languages")
+            pg.set_viewport_size({"width": 350, "height": 750})
+            snap("languages-mobile")
+            for loc in ("ja", "es", "fr", "en"):
+                pg.click(f'[data-language="{loc}"]')
+                step("intro")
+                assert pg.input_value("#lang") == loc
+                assert pg.evaluate("localStorage.getItem('mimico.language')") == loc
+                pg.evaluate("localStorage.removeItem('mimico.language')")
+                pg.reload()
+                step("language")
+            pg.click('[data-language="zh"]')
             step("intro")
+            assert pg.input_value("#lang") == "zh"
+            pg.reload()
+            step("intro")
+            assert pg.locator("html").get_attribute("lang") == "zh-CN"
+            assert pg.inner_text("h1") == "先接入模型"
+            pg.select_option("#lang", "en")
+            pg.set_viewport_size({"width": 1300, "height": 820})
             assert not pg.is_visible('[data-act="name"]')
             snap("config")
             button("connect")
@@ -209,6 +238,7 @@ def check(out, *, preset=True):
             assert temporary not in pg.evaluate(
                 "JSON.stringify([sessionStorage,localStorage])"
             )
+            model.model = host.model.model
             host.model = model
             snap("intro")
             assert pg.locator("html").get_attribute("lang") == "en"
@@ -217,47 +247,89 @@ def check(out, *, preset=True):
                 pg.select_option("#lang", loc)
                 snap("intro-" + loc)
             button("name")
+            for loc in ("ja", "es", "fr", "zh", "en"):
+                pg.select_option("#lang", loc)
+                assert pg.is_visible("#purpose")
+                snap("name-" + loc)
+            pg.set_viewport_size({"width": 1300, "height": 820})
+            snap("name-desktop")
+            pg.set_viewport_size({"width": 350, "height": 750})
             pg.fill("#nickname", "test123")
             pg.click("#name button")
             assert pg.inner_text("#error")
             pg.fill("#nickname", "Anna")
+            pg.select_option("#lang", "zh")
+            assert pg.input_value("#nickname") == "Anna"
             pg.click("#name button")
             step("grant")
             snap("grant")
             assert not model.inputs
             assert "Anna" not in pg.input_value("#goal")
+            assert "猜出" in pg.input_value("#goal")
+            pg.fill("#goal", "Guess my name")
+            pg.select_option("#lang", "ja")
+            pg.select_option("#lang", "zh")
+            assert pg.input_value("#goal") == "Guess my name"
             pg.click("#grant button")
             step("board")
+            assert pg.inner_text(".game-info bdi") == "test-gateway"
+            assert "本地模型" not in pg.inner_text("#step")
+            assert not pg.is_visible(".strategy")
+            snap("waiting-for-guess")
+            first_guess.set()
             pg.wait_for_selector('[data-act="continue"]')
             assert pg.locator(".marks span").all_text_contents() == ["✓", "×", "×", "×"]
             assert pg.locator(".tiles .hit").count() == 1
+            assert pg.inner_text(".game-info bdi") == model.model
+            assert "先试几个常见字母。" in pg.inner_text(".strategy")
+            assert "Simplified Chinese" in str(model.inputs[0][1])
+            assert pg.locator(".log dd").all_text_contents() == ["3", "+1", "A___"]
             snap("wait")
             pg.reload()
+            step("board")
+            pg.select_option("#lang", "en")
             button("continue")
             pg.wait_for_selector('[data-act="share"]')
+            assert "in English" in str(model.inputs[-1][1])
+            newest = pg.locator(".log details").first
+            assert newest.locator("dd").all_text_contents() == ["1 / 1", "+3", "ANNA"]
+            assert newest.locator(".strategy").count() == 0
             snap("won")
+            pg.click("[data-round='1'] summary")
+            for loc in ("ja", "es", "fr", "zh", "en"):
+                pg.select_option("#lang", loc)
+                assert pg.is_visible("[data-round='1'] .strategy")
+                snap("history-" + loc)
             assert "Anna" in pg.inner_text("h1")
             assert not host.s.all("SELECT id FROM events WHERE kind='feedback'")
             button("share")
+            pg.fill("#text", "You can call me Anna.")
+            pg.select_option("#lang", "fr")
+            assert pg.input_value("#text") == "You can call me Anna."
+            pg.select_option("#lang", "en")
             pg.click("#send button")
             step("finish")
             assert host.s.all(
                 "SELECT id FROM events WHERE kind='feedback' AND text LIKE '%Anna%'"
             )
-            assert pg.locator("[data-idea]").count() == 5
+            assert pg.locator("[data-idea]").count() == 6
             for loc in ("ja", "es", "fr", "zh", "en"):
                 pg.select_option("#lang", loc)
-                for i in range(5):
+                for i in range(6):
                     pg.click(f'[data-idea="{i}"]')
                     assert len(pg.input_value("#proposal")) > 25
                     assert pg.locator("#proposal").evaluate(
                         "e=>e===document.activeElement"
                     )
-                assert "https://paper-api.alpaca.markets" in pg.input_value("#proposal")
+                    if i == 4:
+                        assert "https://paper-api.alpaca.markets" in pg.input_value(
+                            "#proposal"
+                        )
+                assert "X" in pg.input_value("#proposal")
                 snap("ideas-" + loc)
             pg.fill("#proposal", "My custom edits")
             pg.click('[data-idea="1"]')
-            pg.click('[data-idea="4"]')
+            pg.click('[data-idea-id="x"]')
             assert pg.input_value("#proposal") == "My custom edits"
             pg.select_option("#lang", "zh")
             assert pg.input_value("#proposal") == "My custom edits"
@@ -308,6 +380,13 @@ def check(out, *, preset=True):
             pg.click('dialog a[href="/welcome.html"]')
             step("board")
             button("finish")
+            pg.goto(base + "/welcome.html#x")
+            pg.reload()
+            step("finish")
+            assert "X" in pg.input_value("#proposal")
+            assert pg.get_attribute('[data-idea-id="x"]', "aria-pressed") == "true"
+            assert not host.s.all("SELECT * FROM goals")
+            snap("x-card")
             pg.goto(base + "/welcome.html#paper")
             pg.reload()
             step("finish")
@@ -344,7 +423,7 @@ def check(out, *, preset=True):
             assert not errors, errors
             b.close()
             print(
-                "Welcome, five locales, private trial, name sharing, editable goal cards, credentials and paper goal OK"
+                "Welcome, five locales, private trial, name sharing, editable goal cards, credentials, X and paper goals OK"
             )
         finally:
             server.should_exit = True

@@ -248,38 +248,167 @@ small,
   border-color: #c4fc6280;
   color: var(--lime);
 }
-.log {
-  max-height: 205px;
-  overflow-y: auto;
+.languages {
+  margin: 22px 0 2px;
+  display: grid;
+  gap: 9px;
 }
-table {
-  width: 100%;
-  text-align: left;
-  border-collapse: collapse;
-  table-layout: fixed;
+.languages button {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffff06;
+  color: inherit;
+  font-weight: 550;
+}
+.languages button span {
+  color: var(--lime);
+  font-size: 19px;
+  line-height: 1;
+}
+.languages button:is(:hover, :focus-visible) {
+  border-color: var(--lime);
+  background: #c4fc6212;
+}
+#goal {
+  field-sizing: content;
+  min-height: 100px;
+  max-height: 35svh;
+}
+#name input {
+  margin-top: 7px;
+}
+.game-info,
+.history-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  flex-wrap: wrap;
   font-size: 14px;
-}
-th,
-td {
-  padding: 9px 6px;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
   overflow-wrap: anywhere;
 }
-th {
-  color: var(--muted);
-  font-weight: 450;
+.game-info {
+  justify-content: center;
 }
-td {
-  font:
-    14px/1.65 ui-monospace,
-    monospace;
+.game-info bdi {
+  color: #fff;
 }
-th:first-child {
-  width: 40%;
-}
-td:last-child {
+.history-title small {
   color: var(--lime);
+}
+.log {
+  text-align: left;
+  max-height: clamp(350px, 43svh, 440px);
+  overflow: auto;
+  padding: 2px;
+  margin: 5px -2px 8px;
+  border-radius: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: #756288 transparent;
+}
+.log details {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #100c1e77;
+}
+.log details[open] {
+  background: #ffffff08;
+}
+.log summary {
+  padding: 10px 13px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  list-style: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.log summary::-webkit-details-marker {
+  display: none;
+}
+.log summary:focus-visible {
+  outline-offset: -2px;
+}
+.log summary:hover {
+  background: #ffffff07;
+}
+.log summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  margin-left: auto;
+}
+.log [open] summary::after {
+  transform: rotate(225deg);
+}
+.log summary small {
+  min-width: 2.1em;
+  font-variant-numeric: tabular-nums;
+}
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 1px;
+  font:
+    600 16px/1.25 ui-monospace,
+    monospace;
+  color: var(--muted);
+}
+.marks b {
+  width: 1.25em;
+  text-align: center;
+}
+.marks span {
+  display: block;
+  font-size: 13px;
+  font-weight: normal;
+}
+.marks .right {
+  color: var(--lime);
+}
+.strategy {
+  font-size: 14px;
+  margin: 0 13px 8px;
+  overflow-wrap: anywhere;
+  color: #f4f0ff;
+}
+.strategy strong {
+  display: block;
+  color: var(--lime);
+  font-size: 12px;
+  font-weight: 600;
+}
+.log dl {
+  margin: 0 13px 11px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.log dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin-top: 1px;
+}
+.log dd {
+  color: #fff;
+  text-align: right;
+  margin: 0 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+.log code {
+  color: var(--lime);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.expand {
+  display: block;
+  font-size: 13px;
 }
 .reply {
   white-space: pre-wrap;
@@ -329,31 +458,6 @@ td:last-child {
     animation: none;
   }
 }
-.marks {
-  letter-spacing: 0;
-  line-height: 1.6;
-}
-.marks span {
-  display: inline-block;
-  width: 1.15em;
-  text-align: center;
-}
-.marks .wrong {
-  color: #a89cbf;
-}
-.marks .right {
-  color: var(--lime);
-}
-.log table {
-  table-layout: auto;
-  min-width: 100%;
-}
-.log td {
-  white-space: nowrap;
-}
-.log td:first-child {
-  letter-spacing: 0.05em;
-}
 body[data-step="finish"] section {
   width: min(100%, 600px);
   padding-bottom: 18px;
@@ -389,27 +493,24 @@ body[data-step="finish"] .hint {
   font-size: 13px;
   min-height: 36px;
 }
-#step details {
+#step details + details {
   margin-top: 10px;
 }
-#step summary {
-  cursor: pointer;
-}
 @media (min-width: 601px) and (max-height: 890px) {
-  body[data-step="finish"] .bean {
+  body:is([data-step="board"], [data-step="finish"]) .bean {
     width: 80px;
     top: -54px;
   }
-  body[data-step="finish"] main {
+  body:is([data-step="board"], [data-step="finish"]) main {
     padding-block: 48px 15px;
   }
-  body[data-step="finish"] section {
+  body:is([data-step="board"], [data-step="finish"]) section {
     padding-top: 27px;
   }
-  body[data-step="finish"] h1 {
+  body:is([data-step="board"], [data-step="finish"]) h1 {
     margin-top: 14px;
   }
-  body[data-step="finish"] p {
+  body:is([data-step="board"], [data-step="finish"]) p:not(.strategy) {
     margin: 6px auto 12px;
   }
 }

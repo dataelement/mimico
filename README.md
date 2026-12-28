@@ -87,7 +87,7 @@ python -m mimico --extension integrations.welcome \
   --extension integrations.search --extension integrations.connections
 ```
 
-[First steps](docs/first-steps.md) starts with model setup. You can skip the walkthrough. The name-guessing game runs in an isolated instance. Afterwards, pick a goal card and edit the draft before submitting it. The cards cover e-commerce advertising, model optimization, industry monitoring, open source project maintenance, and paper trading in US stocks. Selecting a card only fills in the goal editor.
+[First steps](docs/first-steps.md) lets you choose a language before connecting a model. You can skip the walkthrough. The name-guessing game runs in an isolated instance. Afterwards, pick a goal card and edit the draft before submitting it. The cards cover e-commerce advertising, model optimization, industry monitoring, open source project maintenance, paper trading in US stocks, and growing an X account. Selecting a card only fills in the goal editor.
 
 - Open **Settings → Connections** or click the key in chat to enter the model URL, model ID, API key, or credentials for search and tools. The dialog shows how keys are stored and lets you remove them. Mimico tests the connection on first use. Keep secrets out of goals and chat.
 - `web_search` supports Mwmbl without a key, self-hosted SearXNG, and Brave Search or Tavily with your own API key. Mimico sends no queries to public search services by default. Review the [usage, licensing, and privacy limits](docs/first-steps.md#联网搜索与凭据) before enabling search.

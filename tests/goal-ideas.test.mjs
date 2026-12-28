@@ -19,7 +19,7 @@ test("welcome links resolve only to configured examples in the chosen language",
     const { ideas } = examples[lang];
     assert.deepEqual(ideas.map(({ id }) => id).sort(), ids);
     for (const { id, text } of ideas) {
-      assert.match(id, /^[a-z][a-z0-9-]+$/);
+      assert.match(id, /^[a-z][a-z0-9-]*$/);
       assert.equal(goalForHash(lang, "#" + id), text);
       assert.ok(ideaCards(lang).includes(`data-idea-id="${id}"`));
     }
@@ -34,17 +34,17 @@ test("welcome links resolve only to configured examples in the chosen language",
   }
 });
 
-test("all five languages offer five editable suggestions and a connection dialog", () => {
+test("all five languages offer six editable suggestions and a connection dialog", () => {
   for (const lang of Object.keys(languages)) {
     assert.ok(connectionTitle(lang));
     const { ideas, heading, hint, submit, placeholder } = goalIdeas[lang];
     assert.ok(heading && hint && submit && placeholder);
-    assert.equal(ideas.length, 5);
-    assert.equal(new Set(ideas.map((i) => i.title)).size, 5);
+    assert.equal(ideas.length, 6);
+    assert.equal(new Set(ideas.map((i) => i.title)).size, 6);
     const html = ideaCards(lang);
-    assert.equal(html.match(/type="button"/g).length, 5);
-    assert.equal(html.match(/<svg /g).length, 5);
-    assert.equal(html.match(/<svg [^>]*><path /g).length, 5);
+    assert.equal(html.match(/type="button"/g).length, 6);
+    assert.equal(html.match(/<svg /g).length, 6);
+    assert.equal(html.match(/<svg [^>]*><path /g).length, 6);
     ideas.forEach(({ title, text }, i) => {
       assert.ok(html.includes(title));
       assert.ok(html.includes('data-idea="' + i + '"'));
@@ -54,7 +54,7 @@ test("all five languages offer five editable suggestions and a connection dialog
   }
 });
 
-test("the last card consistently identifies the US paper-only goal", () => {
+test("the fifth card consistently identifies the US paper-only goal", () => {
   const noLiveOrders = {
     en: /Never trade live/,
     zh: /禁止实盘交易/,
@@ -63,22 +63,40 @@ test("the last card consistently identifies the US paper-only goal", () => {
     fr: /N’envoie aucun ordre réel/,
   };
   for (const lang of Object.keys(languages)) {
-    const last = goalIdeas[lang].ideas.at(-1);
-    assert.equal(last.id, "paper");
-    assert.equal(paperGoal(lang), last.text);
+    const paper = goalIdeas[lang].ideas[4];
+    assert.equal(paper.id, "paper");
+    assert.equal(paperGoal(lang), paper.text);
     assert.equal(ideaCards(lang).match(/data-idea-id="paper"/g).length, 1);
     for (const token of ["Alpaca Paper Trading", "IEX", "SPY"])
-      assert.ok(last.text.includes(token));
-    assert.match(last.text, /10\s*%/);
-    assert.match(last.text, noLiveOrders[lang]);
-    assert.deepEqual(last.text.match(/https?:\/\/[a-z0-9.-]+/g), [
+      assert.ok(paper.text.includes(token));
+    assert.match(paper.text, /10\s*%/);
+    assert.match(paper.text, noLiveOrders[lang]);
+    assert.deepEqual(paper.text.match(/https?:\/\/[a-z0-9.-]+/g), [
       "https://paper-api.alpaca.markets",
     ]);
   }
   assert.equal(paperGoal("unknown"), paperGoal("en"));
 });
 
-test("paper trading is an editable suggestion and preserves per-card drafts", () => {
+test("X operations is an editable draft requiring approval before posting", () => {
+  const approval = {
+    en: /only after I approve/,
+    zh: /经我确认后才能发布/,
+    ja: /私の承認を得てから公開/,
+    es: /mi aprobación previa/,
+    fr: /mon accord avant de publier/,
+  };
+  for (const lang of Object.keys(languages)) {
+    const x = goalIdeas[lang].ideas[5];
+    assert.equal(x.id, "x");
+    assert.equal(goalForHash(lang, "#x"), x.text);
+    assert.match(x.text, /Twitter/);
+    assert.match(x.text, approval[lang]);
+    assert.equal(goalForHash(lang, "#x?submit=1"), "");
+  }
+});
+
+test("switching between paper trading and X preserves per-card drafts", () => {
   const buttons = goalIdeas.zh.ideas.map((_, index) => ({
     dataset: { idea: String(index) },
     setAttribute(key, value) {
@@ -94,17 +112,21 @@ test("paper trading is an editable suggestion and preserves per-card drafts", ()
     },
   };
   bindIdeas({ querySelectorAll: () => buttons }, field, "zh");
-  const paper = buttons.at(-1);
+  const [paper, x] = buttons.slice(4);
   paper.onclick();
   assert.equal(field.value, paperGoal("zh"));
   assert.equal(paper["aria-pressed"], "true");
   const edited = field.value.replace("10%", "8%");
   field.value = edited;
-  buttons[0].onclick();
+  x.onclick();
   assert.equal(paper["aria-pressed"], "false");
+  assert.equal(field.value, goalForHash("zh", "#x"));
+  field.value = "My edited X goal";
   paper.onclick();
   assert.equal(field.value, edited);
-  paper.onclick();
+  x.onclick();
+  assert.equal(field.value, "My edited X goal");
+  x.onclick();
   assert.equal(field.value, "My own goal");
 });
 

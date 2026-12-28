@@ -9,14 +9,16 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from unittest.mock import patch
 
+import httpx
 from fastapi.testclient import TestClient
 
-from integrations.welcome import MAX_ATTEMPTS, matches, register
+from integrations.welcome import MAX_ATTEMPTS, matches, public_strategy, register
 from mimico import sandbox
 from mimico.api import create
+from mimico.llm import ChatModel
 
 
-def guess(word):
+def guess(word, **extra):
     return {
         "role": "assistant",
         "content": "",
@@ -26,7 +28,7 @@ def guess(word):
                 "id": "call_" + word,
                 "function": {
                     "name": "ext_guess",
-                    "arguments": json.dumps({"guess": word}),
+                    "arguments": json.dumps({"guess": word, **extra}),
                 },
             }
         ],
@@ -60,6 +62,24 @@ class Matches(unittest.TestCase):
         self.assertEqual(matches("Anna", "aaaa"), [True, False, False, True])
         self.assertEqual(matches("Anna", "NNNA"), [False, True, True, True])
         self.assertEqual(matches("Anna", "aNNa"), [True] * 4)
+
+    def test_only_short_plain_text_can_be_a_public_caption(self):
+        self.assertEqual(public_strategy("  保留猜对的位置。 "), "保留猜对的位置。")
+        self.assertEqual(public_strategy("A" * 140), "A" * 140)
+        for unsafe in (
+            None,
+            {},
+            " ",
+            "X" * 141,
+            "A\nB",
+            "B\u202eC",
+            "<analysis>private</analysis>",
+            "[think]private",
+            "<img src=x>",
+            "Bearer " + "x" * 20,
+        ):
+            with self.subTest(unsafe=unsafe):
+                self.assertEqual(public_strategy(unsafe), "")
 
 
 @unittest.skipUnless(sandbox.available(), "requires Linux bwrap sandbox")
@@ -127,6 +147,7 @@ class Welcome(unittest.TestCase):
             first,
             {
                 "model": "offline",
+                "game_model": "offline",
                 "status": "running",
                 "length": 4,
                 "max_attempts": MAX_ATTEMPTS,
@@ -137,7 +158,11 @@ class Welcome(unittest.TestCase):
         self.assertNotIn("answer", waiting)
         self.assertEqual(waiting["reply"], "Trying again?")
         self.assertNotIn("private", json.dumps(waiting))
-        expected = {"guess": "ALAN", "matches": [True, False, False, False]}
+        expected = {
+            "guess": "ALAN",
+            "matches": [True, False, False, False],
+            "confirmed": "A___",
+        }
         self.assertEqual(waiting["attempts"], [expected])
         self.assertTrue(all(type(x) is bool for x in waiting["attempts"][0]["matches"]))
         self.post("start", 409, name="Test", goal=goal)
@@ -145,7 +170,8 @@ class Welcome(unittest.TestCase):
         won = self.wait("won")
         self.assertEqual(won["answer"], "AnNa")
         self.assertEqual(
-            won["attempts"], [expected, {"guess": "ANNA", "matches": [True] * 4}]
+            won["attempts"],
+            [expected, {"guess": "ANNA", "matches": [True] * 4, "confirmed": "ANNA"}],
         )
         self.assertNotIn("reply", won)
         self.assertEqual(len(self.model.inputs), 4)
@@ -165,9 +191,109 @@ class Welcome(unittest.TestCase):
         self.assertNotIn("guess", self.engine.assets.external)
         self.post("continue", 409)
 
+    def test_caption_is_live_and_separate_from_the_judge_and_private_output(self):
+        entered, release = Event(), Event()
+
+        def in_flight():
+            entered.set()
+            release.wait(20)
+            return guess("ANNA", strategy="<think>private</think>")
+
+        self.addCleanup(release.set)
+        self.model.steps = [
+            {**guess("ALAN", strategy="  First try  "), "reasoning_content": "private"},
+            in_flight,
+        ]
+        self.post("start", name="Anna", goal="Guess")
+        self.assertTrue(entered.wait(15))
+        try:
+            # A main model switch must not relabel this trial.
+            self.engine.model = Model()
+            self.engine.model.model = "new-model"
+            live = self.get()
+            self.assertEqual(live["status"], "running")
+            self.assertEqual(live["model"], "new-model")
+            self.assertEqual(live["game_model"], "offline")
+            self.assertNotIn("answer", live)
+            self.assertNotIn("private", json.dumps(live))
+            row = {
+                "guess": "ALAN",
+                "matches": [True, False, False, False],
+                "confirmed": "A___",
+            }
+            self.assertEqual(live["attempts"], [{**row, "strategy": "First try"}])
+            messages, tools = self.model.inputs[-1]
+            params = next(
+                t["function"]["parameters"]
+                for t in tools
+                if t["function"]["name"] == "ext_guess"
+            )
+            self.assertEqual(params["required"], ["guess"])
+            self.assertEqual(params["properties"]["strategy"]["maxLength"], 140)
+            receipts = [
+                json.loads(m["content"]) for m in messages if m["role"] == "tool"
+            ]
+            self.assertEqual(
+                receipts, [dict(**row, won=False, remaining=MAX_ATTEMPTS - 1)]
+            )
+        finally:
+            release.set()
+        won = self.wait("won")
+        self.assertEqual(won["game_model"], "offline")
+        self.assertEqual(
+            won["attempts"][1],
+            {"guess": "ANNA", "matches": [True] * 4, "confirmed": "ANNA"},
+        )
+        self.assertNotIn("private", json.dumps(won))
+
+    def test_model_receives_confirmed_letters_after_later_misses(self):
+        # Inspect serialized Chat Completions requests, not just the UI snapshot.
+        sequence = ["JOE", "IDA", "LEO", "ABE", "AVA", "BOB"]
+        history = []
+
+        def provider(request):
+            messages = json.loads(request.read())["messages"]
+            turn = len(history)
+            history.append(
+                [json.loads(m["content"]) for m in messages if m["role"] == "tool"]
+            )
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "finish_reason": "tool_calls",
+                            "message": guess(sequence[turn]),
+                        }
+                    ]
+                },
+            )
+
+        self.engine.model = ChatModel(
+            "trial",
+            api_key="offline",
+            base_url="https://model.invalid/v1",
+            transport=httpx.MockTransport(provider),
+        )
+        self.post("start", name="Bob", goal="Guess my name.")
+        rows = self.wait("won")["attempts"]
+        self.assertEqual(len(history), len(sequence))
+        self.assertEqual(rows[0]["matches"], [False, True, False])
+        self.assertEqual(rows[-1]["confirmed"], "BOB")
+        for turn, reports in enumerate(history):
+            self.assertEqual(len(reports), turn)
+            if turn:
+                last = reports[-1]
+                self.assertEqual(last["guess"], sequence[turn - 1])
+                self.assertEqual(last["confirmed"], "_O_")
+                self.assertEqual(rows[turn - 1]["confirmed"], last["confirmed"])
+                self.assertEqual(last["matches"], [False, turn == 1, False])
+
     def test_input_limits_and_unconfigured_model(self):
         for name in ("", "Amy1", "Åsa", "Ana ", "X" * 19, "A\n", None):
             self.post("start", 400, name=name, goal="Guess")
+        for invalid in ("xx", "en\nignore", ["zh"], None):
+            self.post("start", 400, name="Amy", goal="Guess", language=invalid)
         self.post("start", 400, name="A", goal="  ")
         self.post("continue", 409)
         self.engine.model = None
@@ -175,6 +301,41 @@ class Welcome(unittest.TestCase):
         self.post("start", 409, name="A", goal="Guess")
         self.assertEqual(self.get()["status"], "ready")
         self.assertEqual(self.model.inputs, [])
+
+    def test_player_language_applies_to_new_moves_without_rewriting_the_goal(self):
+        goal = "My own goal.  Keep this text exactly!"
+        pause = {"role": "assistant", "content": "…"}
+        self.model.steps = [
+            guess("CAL", strategy="从常见组合开始。"),
+            pause,
+            pause,
+            guess("ANA", strategy="別の組み合わせ。"),
+        ]
+        self.post("start", name="Ana", goal=goal, language="zh")
+        first = self.wait("waiting")
+        self.post("continue", 400, language={"injected": True})
+        self.assertEqual(self.get(), first)
+        self.client.post("/api/welcome/continue").raise_for_status()
+        self.wait("waiting")
+        self.post("continue", language="ja")
+        result = self.wait("won")
+        self.assertEqual(result["attempts"][0], first["attempts"][0])
+        self.assertEqual(result["attempts"][1]["strategy"], "別の組み合わせ。")
+        for (messages, tools), language in zip(
+            self.model.inputs, ["Simplified Chinese"] * 3 + ["Japanese"], strict=True
+        ):
+            desc = next(
+                t["function"]["description"]
+                for t in tools
+                if t["function"]["name"] == "ext_guess"
+            )
+            self.assertIn("captions and replies to the player in " + language, desc)
+            wake = next(
+                m["content"]
+                for m in reversed(messages)
+                if m["role"] == "user" and m["content"].startswith("WAKE ")
+            )
+            self.assertEqual(json.loads(wake[5:])["active_goals"][0]["title"], goal)
 
     def test_full_allowance_across_wakes_then_fresh_round(self):
         self.assertEqual(MAX_ATTEMPTS, 26)
@@ -204,8 +365,8 @@ class Welcome(unittest.TestCase):
         self.assertEqual(
             result["attempts"],
             [
-                {"guess": "XJJX", "matches": [False] * 4},
-                {"guess": "JXXJ", "matches": [True] * 4},
+                {"guess": "XJJX", "matches": [False] * 4, "confirmed": "____"},
+                {"guess": "JXXJ", "matches": [True] * 4, "confirmed": "JXXJ"},
             ],
         )
 

@@ -6,6 +6,7 @@ import {
   openConnections,
 } from "./connections.js";
 import { copy } from "./welcome-copy.js";
+import { guessHistory } from "./guess-history.js";
 
 const $ = (selector) => document.querySelector(selector);
 const esc = (text) =>
@@ -21,22 +22,38 @@ let language = lang,
   busy = false,
   timer,
   nickname = "",
+  shareDraft,
   goal = w.goalText;
 const linkedGoal = goalForHash(language, location.hash);
 let realGoal = linkedGoal,
   hasConnections = false,
   modelTarget = false,
   firstGoal = true;
-try {
-  localStorage.setItem("mimico.visited", "1");
-} catch {}
+function hasLanguage() {
+  try {
+    return Object.hasOwn(languages, localStorage.getItem(preference));
+  } catch {
+    return false;
+  }
+}
+function markVisited() {
+  try {
+    localStorage.setItem("mimico.visited", "1");
+  } catch {}
+}
 for (const [key, value] of Object.entries(languages)) {
   $("#lang").add(new Option(value, key, false, key === lang));
 }
-$("#lang").onchange = (e) => {
+$("#lang").onchange = (e) => changeLanguage(e.target.value);
+function changeLanguage(next) {
   const old = w,
     previousLanguage = language;
-  language = e.target.value;
+  language = next;
+  $("#lang").value = language;
+  if (view === "language") {
+    view = "intro";
+    markVisited();
+  }
   w = copy[language];
   try {
     localStorage.setItem(preference, language);
@@ -47,7 +64,7 @@ $("#lang").onchange = (e) => {
   );
   if (selected) realGoal = goalForHash(language, "#" + selected.id) || realGoal;
   render();
-};
+}
 async function request(path, body) {
   const response = await fetch("/api/" + path, {
     method: body ? "POST" : "GET",
@@ -62,6 +79,13 @@ const btn = (action, label, secondary = false) =>
 const box = (title, text) =>
   `<div class="box"><small>${esc(title)}</small><strong>${esc(text)}</strong></div>`;
 const goHome = () => `<a class="button secondary" href="/#home">${w.done}</a>`;
+function chooseLanguage() {
+  const choices = Object.entries(languages).map(
+    ([id, label]) =>
+      `<button type="button" lang="${id === "zh" ? "zh-CN" : id}" data-language="${id}">${esc(label)}<span aria-hidden="true">→</span></button>`,
+  );
+  return `<h1>${w.chooseLanguage}</h1><div class="languages">${choices.join("")}</div>`;
+}
 function intro() {
   if (!game.model) {
     if (modelTarget)
@@ -81,17 +105,38 @@ python -m mimico --extension integrations.welcome</pre>
   ${modelTarget ? btn("connect", connectionTitle(language), true) : ""}`;
 }
 function nameEntry() {
-  return `<h1>${w.name}</h1><p>${w.nameHint}</p>
- <form id="name"><input id="nickname" maxlength="18" aria-label="${esc(w.name)}" value="${esc(nickname)}" autocomplete="off" spellcheck="false" placeholder="Alex" autocapitalize="none" required>
- <p class="hint">${w.private}</p>
- <button>${w.next}</button></form>${btn("intro", w.back, true)}`;
+  return `<h1>${w.name}</h1><p id="purpose">${w.purpose}</p>
+ <form id="name"><label for="nickname" id="format" class="hint">${w.nameHint}</label>
+ <input id="nickname" aria-describedby="purpose format privacy" maxlength="18" aria-label="${esc(w.name)}" value="${esc(nickname)}" autocomplete="off" spellcheck="false" placeholder="Alex" autocapitalize="none" required>
+ <p class="hint" id="privacy">${w.private}</p>
+ <button>${w.setGoal}</button></form>${btn("intro", w.back, true)}`;
 }
 function grant() {
   return `<h1>${w.goal}</h1><form id="grant">
- <textarea id="goal" maxlength="3000" aria-label="${w.goal}" rows="2" required>${esc(goal)}</textarea>
- <div class="box"><small>guess · ${nickname.length}</small>${w.rule.replace("{n}", nickname.length)}</div>
+ <textarea id="goal" maxlength="3000" aria-label="${w.goal}" rows="4" required>${esc(goal)}</textarea>
+ <div class="box"><small>${w.guessTool}</small>${w.rule.replace("{n}", nickname.length)}</div>
  <p class="hint">${w.isolated}</p>
  <button>${w.grant}</button></form>${btn("name", w.back, true)}`;
+}
+function guessRow(row, latest) {
+  const marks = row.matches.map(
+    (hit, i) =>
+      `<b class="${hit ? "right" : "wrong"}">${esc(row.guess[i])}<span>${hit ? "✓" : "×"}</span></b>`,
+  );
+  const stat = (name, value) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
+  return `<details data-round="${row.number}" ${latest ? "open" : ""}>
+    <summary>
+      <small>#${row.number}</small>
+      <span class="marks" aria-label="${esc(w.guess)} ${esc(row.guess)}">${marks.join("")}</span>
+    </summary>
+    ${row.strategy ? `<p class="strategy"><strong>${w.strategy}</strong> ${esc(row.strategy)}</p>` : ""}
+    <dl>
+      ${row.known ? stat(w.kept, row.kept + " / " + row.known) : stat(w.unique, row.unique)}
+      ${row.retested ? stat(w.retested, row.retested) : ""}
+      ${stat(w.discovered, "+" + row.discovered)}
+      ${row.confirmed ? stat(w.confirmed, `<code>${esc(row.confirmed)}</code>`) : ""}
+    </dl>
+  </details>`;
 }
 function board() {
   const status = game.status,
@@ -106,20 +151,23 @@ function board() {
     stopped: w.stopped,
     error: w.failed,
   };
-  const letters = Array(game.length).fill("");
-  const attempts = game.attempts.map((row) => {
-    const marks = row.matches.map((hit, i) => {
-      if (hit) letters[i] = row.guess[i];
-      return hit ? "✓" : "×";
-    });
-    return `<tr><td>${esc(row.guess)}</td><td class="marks">${marks.map((mark) => `<span class="${mark === "✓" ? "right" : "wrong"}">${mark}</span>`).join("")}</td></tr>`;
-  });
+  const { found, rounds } = guessHistory(game.length, game.attempts);
+  const model = "game_model" in game ? game.game_model : game.model;
   return `<h1>${esc(titles[status])}</h1>
- <small>${w.attempts.replace("{n}", attempts.length).replace("{max}", game.max_attempts)}</small>
- <div class="tiles" aria-label="${esc(w.clues)}">${letters.map((c, i) => `<span class="${c ? "hit" : ""}"><i>${i + 1}</i>${esc(c || "·")}</span>`).join("")}</div>
- ${attempts.length ? `<div class="log"><table><thead><tr><th>${w.guess}</th><th>${w.matches}</th></tr></thead><tbody>${attempts.reverse().join("")}</tbody></table></div>` : ""}
- ${live ? `<p class="hint pulse">${w.wait}</p>` : ""}
- ${waiting && !attempts.length ? `<p>${w.noGuess}</p>` : ""}
+ <div class="game-info">
+  ${model ? `<small>${w.using} · <bdi>${esc(model)}</bdi></small>` : ""}
+  <small>${w.attempts.replace("{n}", rounds.length).replace("{max}", game.max_attempts)}</small>
+ </div>
+ <div class="tiles" aria-label="${esc(w.clues)}">${found.map((c, i) => `<span class="${c ? "hit" : ""}"><i>${i + 1}</i>${esc(c || "·")}</span>`).join("")}</div>
+ ${live ? `<p class="hint" role="status">${rounds.length ? w.nextGuess : w.wait}</p>` : ""}
+ ${
+   rounds.length
+     ? `<div class="history-title"><strong>${w.history}</strong><small>✓ ${w.matches}</small></div>
+ <div class="log">${rounds.map((row, i) => guessRow(row, i === 0)).join("")}</div>
+ ${rounds.length > 1 ? `<small class="expand">${w.expand}</small>` : ""}`
+     : ""
+ }
+ ${waiting && !rounds.length ? `<p>${w.noGuess}</p>` : ""}
  ${waiting && game.reply ? `<p class="reply">${esc(game.reply)}</p>` : ""}
  ${win ? btn("share", w.share.replace("{name}", game.answer)) : ""}
  ${waiting ? btn("continue", w.retry) : ""}
@@ -138,7 +186,7 @@ function finish() {
   <div class="next-options">${hasConnections ? btn("connect", connectionTitle(language), true) : ""}${goHome()}</div>`;
 }
 function confirm() {
-  const msg = w.shareText.replace("{name}", game.answer);
+  const msg = shareDraft ?? w.shareText.replace("{name}", game.answer);
   return `<h1>${w.share.replace("{name}", esc(game.answer))}</h1>
  <p>${w.confirm}</p>
  <form id="send">
@@ -147,6 +195,7 @@ function confirm() {
  ${btn("board", w.back, true)}`;
 }
 const steps = {
+  language: chooseLanguage,
   intro,
   name: nameEntry,
   grant,
@@ -157,21 +206,48 @@ const steps = {
 function render() {
   document.documentElement.lang = language === "zh" ? "zh-CN" : language;
   document.title = w.start + " · Mimico";
+  $("#lang").hidden = view === "language";
   $("#lang").setAttribute("aria-label", w.language);
-  $("#skip").textContent = w.skip;
   $("#error").textContent = "";
   $("#load").hidden = true;
   const index = {
-    intro: 1,
-    name: 2,
-    grant: 3,
-    board: 4,
-    share: 4,
-    finish: 5,
+    language: 1,
+    intro: 2,
+    name: 3,
+    grant: 4,
+    board: 5,
+    share: 5,
+    finish: 6,
   }[view];
+  const previous = $(".log");
+  const distanceFromEnd = previous?.scrollTop
+    ? previous.scrollHeight - previous.scrollTop
+    : 0;
+  const focusedRound =
+    document.activeElement?.closest("[data-round]")?.dataset.round;
   $("#step").innerHTML =
-    `<div class="steps" aria-hidden="true">${Array.from({ length: 5 }, (_, i) => `<b class="${i < index ? "filled" : ""}"></b>`).join("")}</div>` +
+    `<div class="steps" aria-hidden="true">${Array.from({ length: 6 }, (_, i) => `<b class="${i < index ? "filled" : ""}"></b>`).join("")}</div>` +
     steps[view]();
+  // Keep an older move open while a new guess arrives or the language changes.
+  const log = $(".log");
+  if (previous && log) {
+    const follow = !distanceFromEnd && !focusedRound;
+    const latest = previous.firstElementChild.dataset.round;
+    for (const item of previous.querySelectorAll("details")) {
+      const n = item.dataset.round;
+      const current = log.querySelector(`[data-round="${n}"]`);
+      if (
+        current &&
+        (!follow || n !== latest || current === log.firstElementChild)
+      )
+        current.open = item.open;
+    }
+    if (distanceFromEnd) log.scrollTop = log.scrollHeight - distanceFromEnd;
+    if (focusedRound)
+      log
+        .querySelector(`[data-round="${focusedRound}"] summary`)
+        ?.focus({ preventScroll: true });
+  }
   if (view === "finish") bindIdeas($("#first-goal"), $("#proposal"), language);
   document.body.dataset.step = view;
   $("#skip").textContent = ["running", "waiting"].includes(game.status)
@@ -183,7 +259,7 @@ async function perform(action, body) {
   busy = true;
   clearTimeout(timer);
   const form = $("#step");
-  form.inert = true;
+  if (action !== "poll") form.inert = true;
   try {
     if (action === "leave") {
       await request("welcome/stop", {});
@@ -218,7 +294,10 @@ async function perform(action, body) {
     );
     const changed = JSON.stringify(game) !== JSON.stringify(response);
     game = response;
-    if (action === "start") nickname = "";
+    if (action === "start") {
+      nickname = "";
+      shareDraft = undefined;
+    }
     view = game.status === "ready" ? "intro" : "board";
     if (
       action === "check" &&
@@ -226,6 +305,10 @@ async function perform(action, body) {
       !["running", "waiting"].includes(game.status)
     )
       view = "finish";
+    if (action === "check") {
+      if (view === "intro" && !hasLanguage()) view = "language";
+      else markVisited();
+    }
     if (changed || action !== "poll") render();
     if (game.status === "running")
       timer = setTimeout(() => perform("poll"), 1500);
@@ -247,6 +330,7 @@ $("#step").oninput = (e) => {
   }
   if (e.target.id === "nickname") nickname = e.target.value.trim();
   if (e.target.id === "goal") goal = e.target.value;
+  if (e.target.id === "text") shareDraft = e.target.value;
 };
 $("#step").onsubmit = (e) => {
   e.preventDefault();
@@ -265,7 +349,8 @@ $("#step").onsubmit = (e) => {
       render();
       break;
     case "grant":
-      if (goal.trim()) perform("start", { name: nickname, goal: goal.trim() });
+      if (goal.trim())
+        perform("start", { name: nickname, goal: goal.trim(), language });
       break;
     case "send":
       if ($("#text").value.trim())
@@ -273,6 +358,8 @@ $("#step").onsubmit = (e) => {
   }
 };
 $("#step").onclick = (e) => {
+  const selected = e.target.closest("[data-language]")?.dataset.language;
+  if (view === "language" && selected) return changeLanguage(selected);
   const action = e.target.closest("[data-act]")?.dataset.act;
   if (!action || busy) return;
   if (action === "connect")
@@ -285,17 +372,21 @@ $("#step").onclick = (e) => {
         render();
       },
       {
-        initial: modelTarget && (view === "intro" || !game.model) ? "model" : "",
+        initial:
+          modelTarget && (view === "intro" || !game.model) ? "model" : "",
       },
     );
   if (action === "check") return perform(action);
-  if (action === "continue" || action === "stop") return perform(action, {});
+  if (action === "continue") return perform(action, { language });
+  if (action === "stop") return perform(action, {});
   view = action;
   render();
-  if (view === "name") $("#nickname").focus();
+  if (view === "name" && !matchMedia("(pointer: coarse)").matches)
+    $("#nickname").focus();
 };
 for (const link of document.querySelectorAll("header a"))
   link.onclick = (e) => {
+    if (view === "language") markVisited();
     if (["running", "waiting"].includes(game.status) || busy) {
       e.preventDefault();
       if (!busy) perform("leave");
