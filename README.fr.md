@@ -1,0 +1,135 @@
+<p align="center">
+  <img src="web/art/avatar.svg" width="70" alt="">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/art/wordmark.svg" />
+    <img src="docs/assets/wordmark-light.svg" width="210" alt="Mimico">
+  </picture>
+</p>
+
+<h1 align="center">An Agent That Builds Itself.</h1>
+
+<p align="center"><em>How far can an agent go if it can continuously rewrite itself?</em></p>
+
+<p align="center"><a href="README.md">English</a>&thinsp;·&thinsp;<a href="README.zh-CN.md">简体中文</a>&thinsp;·&thinsp;<a href="README.ja.md">日本語</a>&thinsp;·&thinsp;<a href="README.es.md">Español</a>&thinsp;·&thinsp;<strong>Français</strong></p>
+
+![Mimico observe l’île en hauteur, fabrique ses propres ailes et s’envole pour la rejoindre.](docs/assets/flight.png)
+
+Mimico est un agent qui explore l’auto-amélioration récursive (RSI, pour *recursive self-improvement*). Il peut réécrire ses plugins, concevoir des outils, programmer son prochain réveil, créer d’autres agents et vous présenter ses résultats dans des applications qu’il développe lui-même. Pour savoir si une modification l’aide à mieux accomplir sa tâche, il faut en observer les effets sur le terrain.
+
+## Démarrage rapide
+
+Sur une nouvelle instance, l’agent principal et les agents internes utilisent par défaut le profil `sdk-minimal` de [DeepSeek Harness (DSH)](docs/dsh.md). Utilisez un compte dédié sur une machine où Docker est installé localement. Si vous réutilisez un répertoire de données existant, Mimico conserve le moteur d’exécution d’origine.
+
+Sur un hôte Linux qui autorise la création d’espaces de noms utilisateur sans privilèges, lancez Mimico avec un compte ordinaire. La configuration testée comprend Python 3.12, Bubblewrap 0.12, `libseccomp.so.2`, `util-linux` et le Python 3 du système. Certaines distributions fournissent une version trop ancienne de Bubblewrap. Commencez par [vérifier l’isolation](docs/sandbox.md). Si elle est indisponible, le service refuse de démarrer les agents natifs.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -c 'from mimico.sandbox import available; assert available()'
+docker build -t mimico-harness:0.3.0rc2 harness
+python -m mimico --examples
+```
+
+La version du SDK est fixée à 0.3.0rc2 dans l’image. Le processus du service doit avoir accès au socket Docker local `/var/run/docker.sock`. Pour essayer uniquement les exemples hors ligne, vous pouvez vous dispenser de construire l’image et lancer `MIMICO_HOME=.var/examples python -m mimico --profile native --examples`.
+
+### Essayer un exemple sans modèle
+
+Ouvrez la [console locale](http://127.0.0.1:3000/). Vous pouvez faire ce premier essai sans modèle. L’interface s’affiche en anglais par défaut. Cliquez sur le globe en haut à droite pour choisir entre English, 简体中文, 日本語, Español et Français. Le navigateur mémorise votre choix. Les instructions qui suivent reprennent les libellés de l’interface en français.
+
+La page d’accueil affiche une île flottante en plein écran. Le bouton en forme de grille en haut à droite ouvre le menu « Plus », qui donne accès aux différentes pages. Vous pouvez aussi ouvrir ce menu avec Ctrl + K ou ⌘ + K.
+
+1. Ouvrez « Plus → Exemples ». Sur la carte « Solaire et batterie à domicile », cliquez sur « Lancer l’exemple ». Vous verrez sur la même page une comparaison des scénarios sans batterie (0 kWh), avec une batterie de 4 kWh et avec une batterie de 8 kWh.
+2. Cliquez sur le tableau de bord pour l’ouvrir sur sa propre page (`#board/<version>`). Faites varier la capacité de la batterie et comparez les valeurs « Achats du soir (kWh) » et « Coût par jour ». La simulation laisse la configuration enregistrée intacte.
+3. Dans « Plus », ouvrez « Activité récente » et cliquez sur « Revoir ». Déplacez le curseur ou avancez pas à pas pour consulter les actions et leurs résultats. La relecture ne relance aucune commande.
+
+La page « Exemples » propose aussi « Rédaction tech », qui simule la publication sur un compte consacré aux technologies, et « Simulation de portefeuille », qui retrace les rendements d’un portefeuille d’actions et d’obligations. Chaque exemple a son propre répertoire et conserve ses données en local. « Lancer l’exemple » exécute uniquement le programme hors ligne de ce répertoire, sans occuper de place dans le quota d’agents ni réveiller l’agent principal.
+
+Si vous cliquez sur « Définir comme objectif » puis validez, l’agent principal prend lui-même les décisions. Cette option nécessite de [connecter un modèle](#connecter-un-modèle). La description de l’outil de simulation n’est fournie à l’agent principal que si l’objectif correspondant est actif. Pour démarrer avec une instance vierge, omettez `--examples` au lancement. Les versions déjà installées sont conservées.
+
+### Donner un objectif à Mimico
+
+Une fois le modèle connecté, cliquez sur « Discuter avec Mimico » en bas de la page d’accueil ou sur le petit personnage. Sélectionnez « Nouvel objectif », saisissez votre objectif et appuyez sur Entrée pour l’envoyer. Utilisez Maj + Entrée pour aller à la ligne.
+
+Pour réorienter le travail, envoyez un message dans « Discussion » ou commentez une étape pendant la relecture. Vous pouvez aussi sélectionner du texte ou une valeur dans un tableau de bord, cliquer sur « Citer dans le commentaire » et modifier le message avant de l’envoyer. Mimico y joint automatiquement le nom et la version du tableau de bord. La page indique si le message a été remis et affiche ensuite les progrès de l’agent principal. Lorsqu’une mise à jour du tableau de bord est disponible, vous choisissez quand passer à la nouvelle version.
+
+Cliquez sur le panneau en bois pour découvrir les compagnons, les outils et les tableaux de bord de l’île. Chaque nouvel agent y apparaît sous les traits d’un compagnon. Cliquez sur lui pour voir sa tâche et son état. L’« Atelier d’outils » apparaît dès que vous publiez un outil ou connectez une API externe. Une fois votre propre tableau de bord publié, ouvrez-le depuis l’« Observatoire des tableaux de bord ». Les exemples et les compagnons arrêtés ne figurent pas sur l’île.
+
+Mimico peut prendre l’initiative de vous écrire. Le bouton de discussion s’illumine sur la page d’accueil quand un message attend d’être lu. Mimico peut aussi afficher brièvement au-dessus de sa tête une phrase et une animation en pixel art qu’il a dessinée. Cliquez sur l’état en haut à gauche pour suspendre ou reprendre le travail. Le menu « Plus » permet de consulter la chronologie, de gérer les agents et d’examiner la mémoire et les outils.
+
+## Premiers pas, recherche sur le Web et connexions
+
+Activez les extensions dont vous avez besoin pour configurer un modèle dans la console, suivre le parcours de prise en main ou effectuer des recherches sur le Web.
+
+```sh
+python -m mimico --extension integrations.welcome \
+  --extension integrations.search --extension integrations.connections
+```
+
+Le parcours [Premiers pas](docs/first-steps.md) commence par la configuration du modèle. Vous pouvez passer cette étape. Le jeu du prénom se déroule dans une instance isolée. Une fois la partie terminée, choisissez une carte et adaptez le texte de votre premier objectif avant de l’envoyer. Les cinq cartes proposent des objectifs modifiables intitulés « Publicité e-commerce », « Améliorer un modèle prédictif », « Veille sectorielle », « Gérer un projet open source » et « Simulation sur actions américaines ». Sélectionner une carte n’installe aucun outil et ne déclenche aucune opération sur un compte.
+
+- Ouvrez « Paramètres → Connexions » ou cliquez sur le bouton en forme de clé dans la fenêtre de discussion. Vous pouvez y renseigner l’URL de base, l’identifiant du modèle et la clé API, ainsi que les identifiants des services de recherche ou des outils métier. Les clés saisies dans cette fenêtre restent uniquement en mémoire dans le processus en cours. Le service les vérifie au premier appel. Vous devrez les saisir à nouveau après chaque redémarrage.
+- Avec `web_search`, vous pouvez utiliser Mwmbl sans clé, héberger votre propre instance SearXNG ou fournir vos clés pour Brave Search et Tavily. Par défaut, aucune requête n’est envoyée aux services de recherche publics. Avant d’activer cette fonction, consultez les [conditions d’utilisation, les licences et les limites de confidentialité](docs/first-steps.md#联网搜索与凭据).
+
+La commande `python -m mimico` seule ne charge aucune de ces extensions.
+
+## Connecter un modèle
+
+### Chat Completions compatible avec OpenAI
+
+L’API Chat Completions compatible avec OpenAI convient à la programmation et aux tâches qui mobilisent plusieurs outils. Le modèle doit prendre en charge les appels de fonctions et `parallel_tool_calls=false`. Après avoir activé `integrations.connections`, ouvrez `/#connect/model`. Saisissez l’URL de base HTTPS du fournisseur (par exemple `https://your-provider.example/v1`), l’identifiant du modèle et votre clé API. Le service ajoute `/chat/completions` à l’URL. Saisissez à nouveau la clé à chaque changement d’adresse.
+
+Si vous gérez le modèle sur l’hôte, injectez `OPENAI_API_KEY` à l’aide du gestionnaire de secrets de l’hôte et définissez les variables d’environnement ci-dessous. La console ne peut pas modifier une connexion gérée par l’hôte.
+
+```sh
+export OPENAI_BASE_URL=https://your-provider.example/v1
+export MIMICO_MODEL=your-model-id
+python -m mimico
+```
+
+### Qwen3 en local
+
+Qwen3 en local permet de tester les fonctionnalités sans clé API. Il vous faut aussi Node.js 22+, npm, le paquet précompilé de `node-llama-cpp` pour votre plateforme et le fichier [Qwen3-1.7B GGUF](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) à télécharger séparément. Les tests ont été réalisés avec la quantification Q8_0 et Node.js 24. Le dépôt ne contient pas les poids du modèle.
+
+```sh
+npm ci --prefix local
+MIMICO_HOME=.var/qwen python -m mimico --gguf /path/to/qwen.gguf --label 'Qwen3 · 1.7B' --examples
+```
+
+Depuis la page d’accueil, ouvrez la discussion et envoyez « Utilise l’outil bash pour exécuter pwd. » Dans « Chronologie », ouvrez « Résultat de l’outil » et vérifiez que la commande renvoie `/work`.
+
+Le processus auxiliaire local traite les requêtes une par une. Il utilise le format natif de Qwen3 pour les appels d’outils et limite la sortie à 256 jetons. Le démarrage à froid et le traitement de longues entrées peuvent être lents. Un petit modèle peut se tromper d’outil. Si l’agent doit réécrire son propre code ou déléguer des tâches complexes, privilégiez un modèle plus performant en programmation. Les appels au modèle et les opérations sur des services externes peuvent entraîner des frais.
+
+## Appeler des outils depuis un programme
+
+Dans un programme Python, Mimico peut utiliser `from mimico import tools` pour découvrir et appeler des outils. Le programme peut choisir l’action suivante en fonction de chaque résultat, puis transmettre une synthèse au modèle. L’agent principal et les agents internes peuvent publier ces programmes sous forme d’outils réutilisables. Consultez le guide [Combiner des outils en Python](docs/program-tools.md).
+
+## Une instance, un agent principal
+
+- **Objectifs et retours** — Un même agent principal peut travailler dans plusieurs domaines. Vous pouvez lui envoyer un commentaire depuis un tableau de bord, la chronologie ou la discussion. S’il est en veille, son réveil est immédiatement mis en file d’attente. S’il travaille, Mimico vérifie l’arrivée de vos messages avant et après chaque requête d’inférence. Les nouveaux messages ont priorité sur les décisions antérieures que Mimico n’a pas encore transmises. Pendant une pause manuelle, les messages restent en attente. Mimico ne peut pas annuler les actions déjà effectuées sur un service externe.
+- **Plugins modifiables** — Chaque agent peut écrire des plugins Cordis dans son espace de travail. Ils sont chargés à son prochain réveil. Si le démarrage échoue, l’agent peut revenir à la version précédente. Vous trouverez la configuration et les points d’entrée des plugins dans « Paramètres avancés ». Consultez le guide [Exécution et récupération](docs/dsh.md).
+- **Contexte** — Avec [Live Context](plugins/live-context/README.md), l’agent peut modifier l’historique que DSH présentera au modèle lors de la prochaine inférence. Mimico conserve séparément les événements d’origine, les objectifs de l’utilisateur enregistrés en base de données et les résultats des opérations.
+- **Autres agents** — Chaque agent interne dispose de sa propre session DSH et de son propre espace de travail. [Codex et Claude Code](docs/connectors.md) se connectent depuis des appareils externes. Si un appareil cesse d’envoyer ses signaux de présence, la tâche reste en attente de vérification pour éviter de l’exécuter une seconde fois sur une autre machine.
+- **Compatibilité avec les versions antérieures** — Les instances Native existantes et les modèles GGUF locaux conservent les [programmes d’exécution Python et les modèles de configuration](docs/extend.md). Le jeu du prénom en environnement isolé utilise aussi cet ancien mode d’exécution. Les exemples fournis suivent des [procédures hors ligne indépendantes](docs/extend.md#示例库). L’[exécuteur DSH facultatif](docs/harness.md) que l’agent principal des anciennes versions peut créer se configure séparément.
+- **Outils métier** — Donnez à l’agent principal un objectif et les outils nécessaires. Un outil peut effectuer une action, en consulter le résultat ou faire les deux. Les outils locaux, les applications et les API externes s’appellent tous via `invoke`. L’agent principal décide quand créer ou partager un outil. L’opérateur fournit les adresses et les clés des API réelles. Avant le déploiement, définissez pour chaque service un périmètre d’autorisation, des clés d’idempotence et des quotas distincts.
+
+## Déploiement
+
+Par défaut, le service écoute uniquement sur l’adresse de bouclage. La console est réservée à un seul administrateur de confiance. Elle permet d’exécuter du code, de consulter l’historique et de lancer des opérations sur les services métier connectés.
+
+Pour un accès distant, imposez une authentification et une connexion TLS en amont de la console. Protégez séparément les routes des workers comme indiqué dans le [guide de connexion des appareils](docs/connectors.md). N’exposez jamais directement le port du service. Utilisez de préférence un compte Linux dédié ou une machine virtuelle dédiée et limitez les ressources allouées aux espaces de travail en matière de disque, de processeur et de mémoire.
+
+| Variable | Valeur par défaut | Rôle |
+| --- | --- | --- |
+| `MIMICO_HOME` | `.var/` | Répertoire de la base SQLite, des espaces de travail, des données des applications et du fichier facultatif `environment.json`. Un seul processus par répertoire |
+| `MIMICO_TEMPLATE` | `default` | Utilisé uniquement à l’initialisation d’une instance Native |
+| `MIMICO_MAX_AGENTS` | 16 | Nombre maximal d’agents qui ne sont pas à l’arrêt, agent principal compris |
+| `MIMICO_TURNS` | 12 | Nombre maximal d’inférences réussies par réveil sous DSH. Dans les anciennes versions, cette valeur limite le nombre d’itérations de la boucle |
+| `MIMICO_IDLE_SECONDS` | 0 | À partir de 60 secondes, l’agent principal vérifie périodiquement son avancement s’il a un objectif actif et n’a programmé aucun réveil |
+| `MIMICO_GGUF` | Vide | Chemin vers les poids de Qwen3 en local. Le modèle local est prioritaire sur le modèle distant |
+
+Le code source des applications, les messages et les journaux peuvent contenir des données métier. Pour une sauvegarde, arrêtez le service puis copiez l’intégralité du répertoire de données. Le retour à une version antérieure du code conserve les données métier actuelles. Après un redémarrage imprévu, Mimico peut reprendre automatiquement les activités DSH dont l’état indique explicitement qu’elles attendaient une réponse du modèle. Si le résultat d’une opération externe est incertain, vérifiez-le avant de reprendre.
+
+[Procédure de vérification et limites](docs/verification.md) · [Mécanismes d’isolation](docs/sandbox.md) · [Connecter des appareils externes](docs/connectors.md) · [DeepSeek Harness](docs/dsh.md)
+
+Le code de Live Context, de la gestion du budget de contexte, du traitement des médias et du transport des requêtes vers les modèles est adapté du projet interne [dataelement/CSI-brain](https://github.com/dataelement/CSI-brain/tree/b7ddd4e0b64e4208c7bc4208f6bbf16b3fa7a794).

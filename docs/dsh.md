@@ -4,7 +4,7 @@
 
 ## 启动新实例
 
-准备 [README](../README.md) 中的 Python 环境和隔离工具。安装本机 Docker，使用能访问 `/var/run/docker.sock` 的专用 Linux 账号。Docker 套接字权限很高，请将服务部署在可信环境中。仅在 rootless Docker 且需要将容器内 UID 0 映射到运行用户时，设置 `MIMICO_DSH_ROOTLESS_UID0=1`。
+准备 [README](../README.zh-CN.md) 中的 Python 环境和隔离工具。安装本机 Docker，使用能访问 `/var/run/docker.sock` 的专用 Linux 账号。Docker 套接字权限很高，请将服务部署在可信环境中。仅在 rootless Docker 且需要将容器内 UID 0 映射到运行用户时，设置 `MIMICO_DSH_ROOTLESS_UID0=1`。
 
 从仓库根目录运行以下命令。地址和模型 ID 两项可以省略，稍后在控制台填写。使用支持工具调用的 OpenAI 兼容 Chat Completions 服务。
 

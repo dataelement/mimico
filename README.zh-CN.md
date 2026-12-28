@@ -1,0 +1,131 @@
+<p align="center">
+  <img src="web/art/avatar.svg" width="70" alt="">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/art/wordmark.svg" />
+    <img src="docs/assets/wordmark-light.svg" width="210" alt="Mimico">
+  </picture>
+</p>
+
+<h1 align="center">An Agent That Builds Itself.</h1>
+
+<p align="center"><em>How far can an agent go if it can continuously rewrite itself?</em></p>
+
+<p align="center"><a href="README.md">English</a>&thinsp;·&thinsp;<strong>简体中文</strong>&thinsp;·&thinsp;<a href="README.ja.md">日本語</a>&thinsp;·&thinsp;<a href="README.es.md">Español</a>&thinsp;·&thinsp;<a href="README.fr.md">Français</a></p>
+
+![Mimico 站在崖边望向高处的浮岛，动手造出一对翅膀，飞向对岸。](docs/assets/flight.png)
+
+Mimico 是一个探索递归自我改进（RSI）的智能体。它可以改写自己的插件、制造工具、安排下一次唤醒、创建其他智能体，并用自己开发的应用向人类展示成果。一次改动究竟有没有帮助，需要回到业务环境里看反馈。
+
+## 快速体验
+
+新实例默认通过 [DeepSeek Harness（DSH）](docs/dsh.md) 的 `sdk-minimal` 运行主脑和内部智能体。请使用安装了本机 Docker 的专用账号。已有数据目录会保留原内核。
+
+在支持非特权用户命名空间的 Linux 主机上，以普通用户运行。已验证 Python 3.12、Bubblewrap 0.12、`libseccomp.so.2`、`util-linux` 和系统 Python 3。部分发行版的 Bubblewrap 版本过低，先做[隔离检查](docs/sandbox.md)。隔离不可用时，服务会拒绝启动原生智能体。
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -c 'from mimico.sandbox import available; assert available()'
+docker build -t mimico-harness:0.3.0rc2 harness
+python -m mimico --examples
+```
+
+构建的镜像固定使用 SDK 0.3.0rc2。服务进程需要能访问本机 `/var/run/docker.sock`。仅体验离线示例时可跳过镜像构建，改用 `MIMICO_HOME=.var/examples python -m mimico --profile native --examples`。
+
+### 无需模型，先体验示例
+
+打开 [本机控制台](http://127.0.0.1:3000/)。第一次体验无需模型。默认界面为英文，右上角的地球按钮可以选择 English、简体中文、日本語、Español 或 Français。选择保存在当前浏览器。以下操作说明使用简体中文界面。
+
+首页是一座全屏浮岛。右上角的方格按钮打开「更多」，可从这里进入独立页面，快捷键为 Ctrl / ⌘ + K。
+
+1. 点「更多 → 示例库」，在「家庭光储分析」上点「运行示例」。结果会原地显示，包括 0、4、8 kWh 三种方案的比较。
+2. 点击看板，在独立页面（`#board/<版本号>`）自行调节电池容量，核对晚间购电量和电费。试算不会覆盖已保存的配置。
+3. 从「更多」进入「最近进展」，点击「回放过程」。拖动进度条或单步前进可以查看当时的操作和结果，回放不会重新执行命令。
+
+示例库还包含「科技号编辑室」和「组合收益回放」。每个示例都是独立目录，数据仅保存在本地。「运行示例」只执行示例目录里的离线程序，不占正式智能体名额，也不会唤醒主脑。
+
+点击「作为目标」并提交后由主脑自己决策，需要先[接入模型](#接入模型)。只有对应的目标处于活跃状态时，主脑才会收到这项模拟工具的说明。启动时去掉 `--examples` 可从空白实例开始，已安装的版本会保留。
+
+### 给 Mimico 设定目标
+
+接入模型之后，点首页底部的「和 Mimico 对话」或小精灵，选择「新建目标」，输入目标，按 Enter 提交，Shift + Enter 换行。
+
+需要调整方向时，切换到「对话」发送消息，或针对回放中的某一步提出反馈。选中看板上的文字或数字，点「引用到反馈」后可以编辑再发送。留言会自动带上看板名称及版本，页面会显示送达状态和主脑随后的进展。看板发生更新时，可以自行选择何时切换。
+
+点击浮岛上的木路牌，可以查看岛上的伙伴、工具和看板。新建智能体后，点它的形象就能查看任务和状态。发布工具或接入外部接口后，岛上会出现工坊。发布自建看板后，可以从观测站打开它。示例和已停止的伙伴不计入浮岛。
+
+Mimico 可以主动在对话里留言，未读时首页对话按钮会亮起。它也可以在头顶短暂展示一句话和自画的像素动画。点左上角状态可以暂停或继续工作，在「更多」可以查看时间线、管理智能体、检查记忆和工具。
+
+## 初次体验、联网搜索与连接服务
+
+如需在控制台配置模型、使用新手引导或联网搜索，可以按需启用这些扩展。
+
+```sh
+python -m mimico --extension integrations.welcome \
+  --extension integrations.search --extension integrations.connections
+```
+
+[初次体验](docs/first-steps.md)从模型配置开始，允许跳过。猜名试玩使用隔离实例。完成后可以选一张卡片，改好第一个正式目标再提交。电商广告、模型优化、行业情报、开源运营和美股模拟交易都是可编辑的目标草稿。选择卡片不安装工具，不会直接操作账户。
+
+- 「设置 → 连接服务」和对话框的钥匙按钮可以配置模型地址、模型 ID 和密钥，也可以为搜索服务或业务工具输入凭据。弹窗保存的密钥仅在当前服务进程内存中生效。首次调用服务时才会验证，服务重启后要重新填写。
+- `web_search` 可选免密钥的 Mwmbl、自托管 SearXNG 或自备密钥的 Brave Search 和 Tavily。默认不向公开搜索服务发送查询。启用前请阅读[用途、许可和隐私限制](docs/first-steps.md#联网搜索与凭据)。
+
+普通 `python -m mimico` 不加载上述扩展。
+
+## 接入模型
+
+### OpenAI 兼容的 Chat Completions
+
+OpenAI 兼容的 Chat Completions 适合编程和多工具任务。模型要支持函数调用和 `parallel_tool_calls=false`。启用 `integrations.connections` 后，打开 `/#connect/model`，填写服务商的 HTTPS 根地址（例如 `https://your-provider.example/v1`）、模型 ID 和密钥。服务会追加 `/chat/completions`。每次更换地址都需重新输入密钥。
+
+若由宿主统一管理模型，在宿主的密钥管理器中注入 `OPENAI_API_KEY` 并设置以下环境变量。控制台不能覆盖宿主管理的连接。
+
+```sh
+export OPENAI_BASE_URL=https://your-provider.example/v1
+export MIMICO_MODEL=your-model-id
+python -m mimico
+```
+
+### 本地 Qwen3
+
+本地 Qwen3 适合无密钥的功能验收。另需 Node.js 22+、npm、匹配平台的 `node-llama-cpp` 预编译包，以及自行下载的 [Qwen3-1.7B GGUF](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF)。验证使用 Q8_0 和 Node.js 24。权重不随仓库分发。
+
+```sh
+npm ci --prefix local
+MIMICO_HOME=.var/qwen python -m mimico --gguf /path/to/qwen.gguf --label 'Qwen3 · 1.7B' --examples
+```
+
+在首页打开对话，发送「调用 bash 工具执行 pwd。」可在时间线打开工具回执核对 `/work`。本地侧车串行执行，使用 Qwen3 的原生工具格式和 256 token 输出上限。冷启动和长输入较慢，小模型可能选错工具。复杂的自改写与委派建议用更强的编程模型。模型调用与外部业务操作可能产生费用。
+
+## 程序调用工具
+
+Mimico 可以在 Python 程序里通过 `from mimico import tools` 发现和调用工具，直接根据反馈执行下一步，再把汇总结果交回模型。主脑和内部智能体都可以把这样的程序发布成可复用工具。详见[用 Python 组合工具](docs/program-tools.md)。
+
+## 一个实例，一颗主脑
+
+- **目标与反馈**。多个领域共用一个主脑。人类可以从看板、时间线或对话直接发送反馈。休眠时立即入队唤醒，工作时在推理请求前后检查人类反馈，尚未交付的旧决定会让位给新消息。手动暂停期间保留消息。已发生的外部操作无法撤回。
+- **可改写的插件**。智能体可以在自己的工作区编写 Cordis 插件。下次唤醒时加载，启动失败可回退。配置和插件入口收在高级设置中。见[运行与恢复](docs/dsh.md)。
+- **上下文**。智能体通过 [Live Context](plugins/live-context/README.md) 编辑 DSH 下一次推理看到的历史。原始事件、数据库中的人类目标以及操作回执分别保留。
+- **其他智能体**。内部智能体有独立的 DSH 会话与工作区。[Codex 与 Claude Code](docs/connectors.md) 通过外部设备接入。失去心跳时保留待核对状态，避免在另一台机器重复执行。
+- **旧版兼容**。已有 Native 实例和本地 GGUF 保留 [Python 运行程序和模板](docs/extend.md)。隔离的猜名试玩也沿用旧执行方式。预置示例由[独立的离线流程](docs/extend.md#示例库)运行。旧版可选的 [DSH 子执行器](docs/harness.md) 单独配置。
+- **业务能力**。直接给主脑目标和所需工具即可。工具可以执行动作、查询结果或同时做两件事。本地工具、应用及外部接口共用 `invoke`。主脑决定何时创建或分享工具。真实 API 的地址和密钥由操作者提供，部署前请为业务服务设置独立的授权范围、幂等键和限额。
+
+## 部署约定
+
+默认只监听回环地址。控制台属于单一可信管理员，可执行代码、查看历史、触发已接入的业务操作。对外部署须在控制台前加认证及 TLS，并把 worker 路由按[设备文档](docs/connectors.md)独立保护。请勿直接公开服务端口。推荐单独的 Linux 账号或虚拟机，并为工作区限制磁盘、CPU 和内存。
+
+| 变量 | 默认 | 用途 |
+| --- | --- | --- |
+| `MIMICO_HOME` | `.var/` | SQLite、工作区、应用数据和可选的 `environment.json`。一个目录只运行一个进程 |
+| `MIMICO_TEMPLATE` | `default` | 仅 Native 初始化时使用 |
+| `MIMICO_MAX_AGENTS` | 16 | 包含主脑在内的未停止智能体上限 |
+| `MIMICO_TURNS` | 12 | DSH 每次活动成功推理次数上限，旧版为循环预算 |
+| `MIMICO_IDLE_SECONDS` | 0 | 设为至少 60 时，有活跃目标且未设闹钟的主脑会定期检查进度 |
+| `MIMICO_GGUF` | 空 | 本地 Qwen3 权重路径，优先于远端模型 |
+
+应用源码、消息和日志可能含业务信息。备份前先停服务并复制整个数据目录。恢复旧代码版本会保留现有业务数据。异常重启后，明确在等待模型回应的 DSH 活动可自动恢复。外部操作结果不确定时请先核对再恢复。
+
+[验收方法与边界](docs/verification.md) · [隔离机制](docs/sandbox.md) · [接入外部设备](docs/connectors.md) · [DeepSeek Harness](docs/dsh.md)
+
+Live Context、上下文预算、媒体处理和模型传输代码基于组织内部项目 [dataelement/CSI-brain](https://github.com/dataelement/CSI-brain/tree/b7ddd4e0b64e4208c7bc4208f6bbf16b3fa7a794) 改编。

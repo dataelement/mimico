@@ -1,21 +1,26 @@
 <p align="center">
   <img src="web/art/avatar.svg" width="70" alt="">
-  <img src="web/art/wordmark.svg" width="210" alt="mimico">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/art/wordmark.svg" />
+    <img src="docs/assets/wordmark-light.svg" width="210" alt="Mimico">
+  </picture>
 </p>
 
 <h1 align="center">An Agent That Builds Itself.</h1>
 
 <p align="center"><em>How far can an agent go if it can continuously rewrite itself?</em></p>
 
-![Mimico flying across a gap between islands](web/art/hero.svg)
+<p align="center"><strong>English</strong>&thinsp;·&thinsp;<a href="README.zh-CN.md">简体中文</a>&thinsp;·&thinsp;<a href="README.ja.md">日本語</a>&thinsp;·&thinsp;<a href="README.es.md">Español</a>&thinsp;·&thinsp;<a href="README.fr.md">Français</a></p>
 
-Mimico 是一个探索递归自我改进（RSI）的智能体。它可以改写自己的插件、制造工具、安排下一次唤醒、创建其他智能体，并用自己开发的应用向人类展示成果。一次改动究竟有没有帮助，需要回到业务环境里看反馈。
+![Mimico looks across the gap, builds a pair of wings, and flies to the higher island.](docs/assets/flight.png)
 
-## 快速体验
+Mimico is an agent that explores recursive self-improvement (RSI). Give it a goal and the tools to get started. It can rewrite its plugins, build new tools, create other agents, and decide when to wake up next. It can even build a dashboard so you can judge for yourself whether its changes helped.
 
-新实例默认通过 [DeepSeek Harness（DSH）](docs/dsh.md) 的 `sdk-minimal` 运行主脑和内部智能体。请使用安装了本机 Docker 的专用账号。已有数据目录会保留原内核。
+## Quick start
 
-在支持非特权用户命名空间的 Linux 主机上，以普通用户运行。已验证 Python 3.12、Bubblewrap 0.12、libseccomp.so.2、util-linux 和系统 Python 3。部分发行版的 Bubblewrap 版本过低，先做[隔离检查](docs/sandbox.md)。隔离不可用时，服务会拒绝启动原生智能体。
+New instances run the lead agent and internal agents on the `sdk-minimal` profile of [DeepSeek Harness (DSH)](docs/dsh.md). Existing data directories keep their original runtime.
+
+Use a dedicated, non-root account on a Linux host with local Docker and unprivileged user namespaces enabled. Mimico has been tested with Python 3.12, Bubblewrap 0.12, `libseccomp.so.2`, `util-linux`, and the system Python 3. Some distributions ship older versions of Bubblewrap. Run the [sandbox check](docs/sandbox.md) below before starting the service. Native agents cannot start without isolation.
 
 ```sh
 python3 -m venv .venv
@@ -26,45 +31,53 @@ docker build -t mimico-harness:0.3.0rc2 harness
 python -m mimico --examples
 ```
 
-构建的镜像固定使用 SDK 0.3.0rc2。服务进程需要能访问本机 `/var/run/docker.sock`。仅体验离线示例时可跳过镜像构建，改用 `MIMICO_HOME=.var/examples python -m mimico --profile native --examples`。
+The Docker image pins SDK version 0.3.0rc2. The service needs access to the local Docker socket at `/var/run/docker.sock`. To try only the offline examples, skip the image build and use `MIMICO_HOME=.var/examples python -m mimico --profile native --examples` instead of the last command.
 
-打开 [本机控制台](http://127.0.0.1:3000/)。第一次体验无需模型。默认界面为英文，右上角的地球按钮可以选择 English、简体中文、日本語、Español 或 Français。选择保存在当前浏览器。下面的操作说明使用中文界面。
+### Try an example without a model
 
-首页是一座全屏浮岛。右上角的方格按钮打开「更多」，可从这里进入独立页面，快捷键为 Ctrl / ⌘ + K。
+Open the [local console](http://127.0.0.1:3000/). The interface defaults to English. Use the globe in the upper right to switch between English, 简体中文, 日本語, Español, and Français. Your browser remembers your choice.
 
-1. 点「更多 → 示例库」，在「家庭光储分析」上点「运行示例」。结果会原地显示，包括 0、4、8 kWh 三种方案的比较。
-2. 点击看板，在独立页面（`#board/版本号`）自行调节电池容量，核对晚间购电量和电费。试算不会覆盖已保存的配置。
-3. 从「更多」进入「最近进展」，点击「回放过程」。拖动进度条或单步前进可以查看当时的操作和结果，回放不会重新执行命令。
+The home screen shows a floating island. Click the grid in the upper right or press **Ctrl+K** or **⌘K** to open **More**.
 
-接入模型之后，点首页底部的「和 Mimico 对话」或小精灵，选择「新建目标」，输入目标，按 Enter 提交，Shift + Enter 换行。需要调整方向时，切换到「对话」发送消息，或针对回放中的某一步提出反馈。选中看板上的文字或数字，点「引用到反馈」后可以编辑再发送。留言会自动带上看板名称及版本，页面会显示送达状态和主脑随后的进展。看板发生更新时，可以自行选择何时切换。
+1. Choose **More → Examples**. Under **Home solar & storage**, click **Run example** to compare batteries with capacities of 0, 4, and 8 kWh.
+2. Open the dashboard (`#board/<version>`) and adjust the battery capacity. See how much power the household buys from the grid in the evening and what it costs. Trying different values leaves the saved settings intact.
+3. Choose **More → Recent activity → Replay**. Drag the timeline or step through the recorded actions and results. Replay never runs the commands again.
 
-点击浮岛上的木路牌，可以查看岛上的伙伴、工具和看板。新建智能体后，点它的形象就能查看任务和状态。发布工具或接入外部接口后，岛上会出现工坊。发布自建看板后，可以从观测站打开它。示例和已停止的伙伴不计入浮岛。
+You can also try **Tech newsroom** to simulate publishing an article or **Portfolio replay** to compare allocations of stocks and bonds. Each has its own directory and keeps its data local. **Run example** runs an offline program without waking the lead agent or using an agent slot.
 
-Mimico 可以主动在对话里留言，未读时首页对话按钮会亮起。它也可以在头顶短暂展示一句话和自画的像素动画。点左上角状态可以暂停或继续工作，在「更多」可以查看时间线、管理智能体、检查记忆和工具。
+To let Mimico decide how to approach an example, [connect a model](#connect-a-model), choose **Set as goal**, and submit the goal. The lead agent sees the simulated tool description only while that goal is active. Omit `--examples` to start a new instance without examples. This leaves previously installed versions in place.
 
-示例库还包含模拟科技号和股债收益回放。每个示例都是独立目录，数据仅保存在本地。「运行示例」只执行示例目录里的离线程序，不占正式智能体名额，也不会唤醒主脑。点击「作为目标」并提交后由主脑自己决策，需要下方的模型配置。只有对应的目标处于活跃状态时，主脑才会收到这项模拟工具的说明。启动时去掉 `--examples` 可从空白实例开始，已安装的版本会保留。
+### Give Mimico a goal
 
-## 初次体验、联网搜索与连接服务
+Once a model is connected, click **Chat with Mimico** at the bottom of the home screen or click the character on the island. Select **New goal**, type your goal, and press **Enter** to submit. Use **Shift+Enter** for a new line.
 
-如需在控制台配置模型、使用新手引导或联网搜索，可以按需启用这些扩展。
+To guide the work, switch to **Chat** or leave feedback on a specific step in a replay. On a dashboard, select text or a number and click **Quote in feedback**. You can edit the message before sending it. Mimico includes the dashboard name and version, shows delivery status, and displays the lead agent’s progress. When a new dashboard version is ready, you choose when to switch.
+
+Click the wooden sign to see the island’s agents, tools, and dashboards. Click an agent to inspect its task and status. A workshop appears when a tool is published or an external API is connected. The observatory opens dashboards that Mimico builds. Examples and stopped agents stay off the island.
+
+Mimico can initiate a conversation. The chat button lights up when you have an unread message. Mimico can also display a short note or a pixel animation it draws above its head. Click the status in the upper left to pause or resume work. Open **More** to inspect the timeline, manage agents, and review memory and tools.
+
+## Onboarding, web search, and connections
+
+Enable any of these optional extensions when starting the service. Running `python -m mimico` on its own loads none of them.
 
 ```sh
 python -m mimico --extension integrations.welcome \
   --extension integrations.search --extension integrations.connections
 ```
 
-[初次体验](docs/first-steps.md)从模型配置开始，允许跳过。猜名试玩使用隔离实例。完成后可以选一张卡片，改好第一个正式目标再提交。电商广告、模型优化、行业情报、开源运营和美股模拟交易都是可编辑的目标草稿。选择卡片不安装工具，不会直接操作账户。
+[First steps](docs/first-steps.md) starts with model setup. You can skip the walkthrough. The name-guessing game runs in an isolated instance. Afterwards, pick a goal card and edit the draft before submitting it. The cards cover e-commerce advertising, model optimization, industry monitoring, open source project maintenance, and paper trading in US stocks. Selecting a card only fills in the goal editor.
 
-- 「设置 → 连接服务」和对话框的钥匙按钮可以配置模型地址、模型 ID 和密钥，也可以为搜索服务或业务工具输入凭据。弹窗保存的密钥仅在当前服务进程内存中生效。首次调用服务时才会验证，服务重启后要重新填写。
-- `web_search` 可选免密钥的 Mwmbl、自托管 SearXNG 或自备密钥的 Brave Search 和 Tavily。默认不向公开搜索服务发送查询。启用前请阅读[用途、许可和隐私限制](docs/first-steps.md#联网搜索与凭据)。
+- **Settings → Connections** and the key icon in chat open a dialog for the model’s base URL, model ID, API key, and credentials for search services and other tools. The standard extension keeps credentials in server memory and checks them on first use. Re-enter them after restarting the service. Keep secrets out of goals and chat messages.
+- `web_search` supports Mwmbl without a key, self-hosted SearXNG, and Brave Search or Tavily with your own API key. Mimico sends no queries to public search services by default. Review the [usage, licensing, and privacy limits](docs/first-steps.md#联网搜索与凭据) before enabling search.
 
-普通 `python -m mimico` 不加载上述扩展。
+## Connect a model
 
-## 接入模型
+### OpenAI-compatible Chat Completions
 
-**OpenAI 兼容的 Chat Completions** 适合编程和多工具任务。模型要支持函数调用和 `parallel_tool_calls=false`。启用 `integrations.connections` 后，打开 `/#connect/model`，填写服务商的 HTTPS 根地址（例如 `https://your-provider.example/v1`）、模型 ID 和密钥。服务会追加 `/chat/completions`。每次更换地址都需重新输入密钥。
+For coding and tasks that use several tools, choose a model that supports function calling and `parallel_tool_calls=false`. With `integrations.connections` enabled, open `/#connect/model` and enter the provider’s HTTPS base URL (for example, `https://your-provider.example/v1`), model ID, and API key. Mimico appends `/chat/completions`. Re-enter the key whenever you change the URL.
 
-若由宿主统一管理模型，在宿主的密钥管理器中注入 `OPENAI_API_KEY` 并设置以下环境变量。控制台不能覆盖宿主管理的连接。
+To manage the connection on the host, inject `OPENAI_API_KEY` through your secret manager and set the following environment variables. The console cannot override a host-managed connection.
 
 ```sh
 export OPENAI_BASE_URL=https://your-provider.example/v1
@@ -72,43 +85,45 @@ export MIMICO_MODEL=your-model-id
 python -m mimico
 ```
 
-**本地 Qwen3** 适合无密钥的功能验收。另需 Node.js 22+、npm、匹配平台的 node-llama-cpp 预编译包，以及自行下载的 [Qwen3-1.7B GGUF](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF)。验证使用 Q8_0 和 Node.js 24。权重不随仓库分发。
+### Local Qwen3
+
+For a local test without an API key, install Node.js 22 or later, npm, and a compatible prebuilt `node-llama-cpp` package. Download [Qwen3-1.7B GGUF](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) separately. The repository does not include model weights. The tested setup used Q8_0 and Node.js 24.
 
 ```sh
 npm ci --prefix local
-python -m mimico --gguf /path/to/qwen.gguf --label 'Qwen3 · 1.7B' --examples
+MIMICO_HOME=.var/qwen python -m mimico --gguf /path/to/qwen.gguf --label 'Qwen3 · 1.7B' --examples
 ```
 
-在首页打开对话，发送「调用 bash 工具执行 pwd。」可在时间线打开工具回执核对 `/work`。本地侧车串行执行，使用 Qwen3 的原生工具格式和 256 token 输出上限。冷启动和长输入较慢，小模型可能选错工具。复杂的自改写与委派建议用更强的编程模型。模型调用与外部业务操作可能产生费用。
+In chat, ask “Use the bash tool to run pwd.” Open the tool result in the timeline and check that it reports `/work`. The local process handles one request at a time, uses Qwen3’s native tool format, and limits output to 256 tokens. Cold starts and long inputs can be slow, and small models may choose the wrong tool. For complex plugin changes and delegation, use a stronger coding model. Model calls and external actions may incur charges.
 
-## 程序调用工具
+## Call tools from Python
 
-Mimico 可以在 Python 程序里通过 `from mimico import tools` 发现和调用工具，直接根据反馈执行下一步，再把汇总结果交回模型。主脑和内部智能体都可以把这样的程序发布成可复用工具。详见[用 Python 组合工具](docs/program-tools.md)。
+With `from mimico import tools`, a Python program can discover authorized tools, call them, use each result to decide what to do next, and return a summary to the model. The lead agent and internal agents can publish these programs as reusable tools. See [Combining tools in Python](docs/program-tools.md).
 
-## 一个实例，一颗主脑
+## One lead agent per instance
 
-- **目标与反馈**。多个领域共用一个主脑。人类可以从看板、时间线或对话直接发送反馈。休眠时立即入队唤醒，工作时在推理请求前后检查人类反馈，尚未交付的旧决定会让位给新消息。手动暂停期间保留消息。已发生的外部操作无法撤回。
-- **可改写的插件**。智能体可以在自己的工作区编写 Cordis 插件。下次唤醒时加载，启动失败可回退。配置和插件入口收在高级设置中。见[运行与恢复](docs/dsh.md)。
-- **上下文**。智能体通过 [Live Context](plugins/live-context/README.md) 编辑 DSH 下一次推理看到的历史。原始事件、数据库中的人类目标以及操作回执分别保留。
-- **其他智能体**。内部智能体有独立的 DSH 会话与工作区。[Codex 与 Claude Code](docs/connectors.md) 通过外部设备接入。失去心跳时保留待核对状态，避免在另一台机器重复执行。
-- **旧版兼容**。已有 Native 实例和本地 GGUF 保留 [Python 运行程序和模板](docs/extend.md)。隔离的猜名试玩也沿用旧执行方式。预置示例由[独立的离线流程](docs/extend.md#示例库)运行。旧版可选的 [DSH 子执行器](docs/harness.md) 单独配置。
-- **业务能力**。直接给主脑目标和所需工具即可。工具可以执行动作、查询结果或同时做两件事。本地工具、应用及外部接口共用 `invoke`。主脑决定何时创建或分享工具。真实 API 的地址和密钥由操作者提供，部署前请为业务服务设置独立的授权范围、幂等键和限额。
+- **Goals and feedback.** One lead agent can work across multiple domains. Send feedback from a dashboard, the timeline, or chat. A message wakes a sleeping agent. During a run, Mimico checks for feedback before and after model requests. New feedback takes precedence over a pending decision. Messages remain queued during a manual pause. Feedback cannot undo actions already taken.
+- **Editable plugins.** Agents can write Cordis plugins in their own workspaces. DSH loads them on the next wake-up and can roll back if initialization fails. Find the plugin and configuration controls in advanced settings. See [Runtime and recovery](docs/dsh.md).
+- **Context.** [Live Context](plugins/live-context/README.md) lets an agent edit the history DSH sends to the model on its next request. Mimico preserves the original events, human goals, and action results separately.
+- **Other agents.** Each internal agent has its own DSH session and workspace. [Codex and Claude Code](docs/connectors.md) connect from external devices. If a device stops sending heartbeats, Mimico marks the outcome as unknown so you can check it before repeating work elsewhere.
+- **Compatibility.** Existing Native instances and local GGUF models use the [Python runtime and templates](docs/extend.md). The isolated name-guessing game also uses this runtime. Bundled examples follow [independent offline workflows](docs/extend.md#示例库). The optional legacy [DSH worker](docs/harness.md) has its own configuration.
+- **Tools and access.** Give the lead agent a goal and the tools it needs. A tool can act, read back results, or do both. Local tools, apps, and external APIs share the `invoke` interface. The lead agent decides when to build or share tools. Operators supply API endpoints and credentials. Set separate authorization scopes, idempotency keys, and usage limits for external services before deployment.
 
-## 部署约定
+## Deployment
 
-默认只监听回环地址。控制台属于单一可信管理员，可执行代码、查看历史、触发已接入的业务操作。对外部署须在控制台前加认证及 TLS，并把 worker 路由按[设备文档](docs/connectors.md)独立保护。请勿直接公开服务端口。推荐单独的 Linux 账号或虚拟机，并为工作区限制磁盘、CPU 和内存。
+Mimico listens on the loopback interface by default. The console gives one trusted administrator access to code execution, history, and connected services. Before allowing remote access, put authentication and TLS in front of the console and protect worker routes separately as described in the [device guide](docs/connectors.md). Never expose the service port directly. Use a dedicated Linux account or virtual machine and limit disk, CPU, and memory usage for workspaces.
 
-| 变量 | 默认 | 用途 |
+| Variable | Default | Purpose |
 | --- | --- | --- |
-| `MIMICO_HOME` | `.var/` | SQLite、工作区、应用数据和可选的 environment.json。一个目录只运行一个进程 |
-| `MIMICO_TEMPLATE` | `default` | 仅 Native 初始化时使用 |
-| `MIMICO_MAX_AGENTS` | 16 | 包含主脑在内的未停止智能体上限 |
-| `MIMICO_TURNS` | 12 | DSH 每次活动成功推理次数上限，旧版为循环预算 |
-| `MIMICO_IDLE_SECONDS` | 0 | 设为至少 60 时，有活跃目标且未设闹钟的主脑会定期检查进度 |
-| `MIMICO_GGUF` | 空 | 本地 Qwen3 权重路径，优先于远端模型 |
+| `MIMICO_HOME` | `.var/` | Stores SQLite, workspaces, app data, and optional `environment.json`. Run one process per directory. |
+| `MIMICO_TEMPLATE` | `default` | Used only when initializing a Native instance. |
+| `MIMICO_MAX_AGENTS` | 16 | Maximum number of agents that have not stopped, including the lead agent. |
+| `MIMICO_TURNS` | 12 | Maximum successful model calls per DSH wake-up. The legacy runtime uses this as its loop budget. |
+| `MIMICO_IDLE_SECONDS` | 0 | Set to at least 60 for periodic checks when the lead agent has active goals and no scheduled wake-up. |
+| `MIMICO_GGUF` | Unset | Path to local Qwen3 weights. Takes precedence over the remote model. |
 
-应用源码、消息和日志可能含业务信息。备份前先停服务并复制整个数据目录。恢复旧代码版本会保留现有业务数据。异常重启后，明确在等待模型回应的 DSH 活动可自动恢复。外部操作结果不确定时请先核对再恢复。
+App source code, messages, and logs may contain sensitive business data. Stop the service before backing up the entire data directory. Rolling back code keeps current app data. After an unexpected restart, DSH can automatically resume a run that was waiting for a model response. If the outcome of an external action is uncertain, verify it before resuming.
 
-[验收方法与边界](docs/verification.md) · [隔离机制](docs/sandbox.md) · [接入外部设备](docs/connectors.md) · [DeepSeek Harness](docs/dsh.md)
+[Verification and limitations](docs/verification.md) · [Sandboxing](docs/sandbox.md) · [External devices](docs/connectors.md) · [DeepSeek Harness](docs/dsh.md)
 
-Live Context、上下文预算、媒体处理和模型传输代码基于组织内部项目 [dataelement/CSI-brain](https://github.com/dataelement/CSI-brain/tree/b7ddd4e0b64e4208c7bc4208f6bbf16b3fa7a794) 改编。
+Mimico’s Live Context, context budgeting, media handling, and model transport code are adapted from the internal project [dataelement/CSI-brain](https://github.com/dataelement/CSI-brain/tree/b7ddd4e0b64e4208c7bc4208f6bbf16b3fa7a794).
