@@ -58,6 +58,18 @@ After a few months, a handful of important corrections can get buried in the rel
 
 After an interruption, first find out where the work stopped. If the model service was temporarily unavailable, the request can be retried later. If the connection dropped just after publication or a device handling the work stopped sending heartbeats, the action may already have succeeded. Check the receipt and, if necessary, ask the external service what happened before deciding whether to retry. Restoring an earlier plugin version can’t recall a brief that’s already gone out.
 
+## Will the Friday brief arrive if the laptop is off?
+
+It depends on where Mimico runs. For a brief that has to arrive on time, run Mimico on an always-on server. You can close the laptop you use to read it. If the laptop itself runs Mimico, work stops while it sleeps or shuts down. Any tools that run only on that laptop go offline too.
+
+**Recovery today.** The [current installation](../README.md#quick-start) runs the console on Linux and starts agents in Docker. Restart with the same options, extensions, and complete `MIMICO_HOME` directory to keep goals, messages, wake times, workspaces, and sessions. Re-enter keys you supplied through the connection dialog. If an agent reported a missing model, reconnect it and wake the agent manually.
+
+Suppose the next check was due at 9 a.m. on Friday and the laptop comes back at 10. The [scheduler](../mimico/engine.py) picks up the overdue wake-up when the service returns. A manual pause stays in effect. After a power loss, a DSH checkpoint indicating a pending model response lets the host queue that session again. If the brief might already have gone out, check the publishing record before resuming.
+
+**Planned Docker Compose workflow.** We want one deployment method for servers and short local trials. On macOS and Windows, Docker Desktop would run Linux containers. Services that were running should come back when the Docker engine starts. After a deliberate stop, running `docker compose up -d` in the same project directory should bring the instance back. A persistent volume should hold the entire data directory. A trusted credential provider should supply secrets again on startup.
+
+Today the repository ships a Dockerfile for the [DSH worker](dsh.md) only. Before shipping a Compose configuration we need to verify that each agent sees only its own workspace, [tools and dashboards stay isolated](sandbox.md), and recreating the containers preserves the instance. The Compose command above describes the intended experience.
+
 ## Who decides what Mimico can do?
 
 **Give agents the freedom to build new capabilities. Let people decide what permissions to grant.**
@@ -98,3 +110,4 @@ When a core decision changes, update this page and the [Chinese edition](design.
 | Version | Decision | Reason |
 | --- | --- | --- |
 | v1 | People set goals, constraints, and permissions. The lead agent chooses how to work and organize its team. User-authorized internet access remains a design goal. | Agents need real-world feedback to develop new capabilities, and people need control over how agents affect the world around them. |
+| v2 | Favor always-on servers for ongoing work and local machines for short trials. Plan for Docker Compose while retaining the current Linux launch process. | A powered-off machine misses scheduled work. Recovery should preserve progress and avoid repeating actions with unknown outcomes. |
