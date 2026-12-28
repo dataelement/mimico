@@ -92,6 +92,23 @@ def create(home=None, model=None, *, extensions=(), profile=None):
             event["frames"] = json.loads(detail or "{}").get("frames", [])
         return event
 
+    def event_summaries(before=None):
+        # A goal is logged on the lead agent even when a human submitted it.
+        # Use the actor for this change, not the goal's original creator.
+        rows = s.all(
+            """SELECT id,ts,agent,kind,text,
+               CASE WHEN kind='goal' AND json_valid(detail)
+                    THEN json_extract(detail, '$.author') END AS author
+               FROM events """
+            + ("WHERE id < ? " if before is not None else "")
+            + "ORDER BY id DESC LIMIT 120",
+            *(() if before is None else (before,)),
+        )
+        for row in rows:
+            if row["author"] not in ("human", "root"):
+                del row["author"]
+        return rows
+
     @app.get("/api/state")
     def state():
         now = time.time()
@@ -111,9 +128,7 @@ def create(home=None, model=None, *, extensions=(), profile=None):
             agents=s.all("""SELECT id,parent,runtime,name,status,ts,task,reason,job,due,seed AS template,wakes,turns,cost,step,result,(notify=-1) AS sample,example_version,
             coalesce(json_extract(checkpoint,'$.edits'),0) edits FROM agents ORDER BY rowid"""),
             goals=s.all("SELECT * FROM goals ORDER BY id DESC"),
-            events=s.all(
-                "SELECT id,ts,agent,kind,text FROM events ORDER BY id DESC LIMIT 120"
-            ),
+            events=event_summaries(),
             assets=s.all(
                 "SELECT id,ts,name,title,description,kind,active,owner,example_id FROM versions ORDER BY id DESC"
             ),
@@ -138,10 +153,7 @@ def create(home=None, model=None, *, extensions=(), profile=None):
 
     @app.get("/api/events")
     def events(before: int):
-        return s.all(
-            "SELECT id,ts,agent,kind,text FROM events WHERE id<? ORDER BY id DESC LIMIT 120",
-            before,
-        )
+        return event_summaries(before)
 
     @app.get("/api/context/{aid}")
     def context(aid: str):

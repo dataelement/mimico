@@ -228,6 +228,22 @@ else:
             (clm.path / "files" / Path(first["result_file"]).name).read_text(), raw
         )
 
+    def test_goal_event_author_is_per_action_without_leaking_detail(self):
+        goal = self.post("goal", text="Review the draft")
+        self.engine.goal(
+            actor="root", id=goal["id"], status="done", result="private result"
+        )
+        self.engine.s.log("root", "answer", "Done", {"author": "human"})
+        events = self.state()["events"]
+        self.assertNotIn("author", events[0])
+        previous = self.client.get("/api/events", params={"before": events[0]["id"]})
+        previous.raise_for_status()
+        self.assertEqual(previous.json(), events[1:])
+        goals = [e for e in events if e["kind"] == "goal"]
+        self.assertEqual([e["author"] for e in goals], ["root", "human"])
+        self.assertTrue(all("detail" not in e for e in events))
+        self.assertNotIn("private result", previous.text)
+
     def test_console_contact_survives_answers_and_only_feedback_wakes_root(self):
         self.assertIsNone(self.state()["contact"])
         self.post("feedback", text="Review the draft")

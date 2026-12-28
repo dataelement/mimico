@@ -226,21 +226,13 @@ body[data-page="home"] .hero:after {
   scrollbar-color: #51416a transparent;
   padding: 0 5px 0 0;
 }
-.bubble {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  min-width: 0;
-}
-.bubble.contact {
-  border-left: 3px solid var(--lime);
-}
 #transcript .bubble {
   padding: 10px 14px;
-  background: #ffffff0b;
-  max-width: 92%;
+  max-width: 84%;
 }
-#transcript .bubble.mine {
-  background: #4a3870;
+#transcript .bubble.system {
+  padding: 7px 12px;
+  max-width: 96%;
 }
 #transcript .empty {
   padding: 10px;

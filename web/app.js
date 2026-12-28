@@ -1041,24 +1041,39 @@ function brain() {
  ${dsh ? dshDetails() : version ? assetRow(version) : ""}</div><div class="card">${head("log", "", t("演化记录"))}${eventList(state.events.filter((v) => v.agent === a.id && ["edit", "release", "restore", "spawn", "share"].includes(v.kind)))}</div></div>`
   );
 }
+function goalAuthor(e) {
+  // Older consoles omit the actor. A goal's creator can be used for the
+  // original submission only, never for a later pause or completion.
+  return (
+    e.author ??
+    state.goals.find((g) => e.text === `目标 #${g.id} · ${g.title}`)?.author
+  );
+}
 function bubble(e, key) {
   const node = document.createElement("div");
   node.className = "bubble";
   node.dataset.key = key;
-  const mine = e.kind === "feedback";
-  if (mine) node.classList.add("mine");
-  if (e.kind === "contact") node.classList.add("contact");
-  const label = mine
-    ? t("你")
-    : e.kind === "goal"
-      ? t("目标")
-      : agent(e.agent)?.name;
+  const author = e.kind === "goal" ? goalAuthor(e) : null;
+  let label = agent(e.agent)?.name || e.agent;
+  if (e.kind === "feedback" || author === "human") {
+    node.classList.add("mine");
+    label = t("你");
+  } else if (e.kind === "error") {
+    node.classList.add("system", "error");
+    label = t("错误");
+  } else if (e.kind === "goal" && author !== "root") {
+    node.classList.add("system");
+    label = t("目标");
+  } else if (e.kind === "contact") node.classList.add("contact");
   const meta = document.createElement("small");
-  meta.textContent = label + " · " + fmt(e.ts);
+  const speaker = document.createElement("strong");
+  speaker.textContent = label;
+  meta.append(speaker, " · " + fmt(e.ts));
   if (e.delivery) {
     node.dataset.delivery = e.delivery;
-    meta.textContent +=
-      " · " + (e.delivery === "sending" ? t("发送中…") : t("未确认送达"));
+    meta.append(
+      " · " + (e.delivery === "sending" ? t("发送中…") : t("未确认送达")),
+    );
     if (e.delivery === "unconfirmed")
       meta.insertAdjacentHTML(
         "beforeend",
@@ -1087,8 +1102,7 @@ function updateConversation(scroll = false) {
   const events = state.events
     .filter(
       (e) =>
-        (["feedback", "answer", "contact", "error"].includes(e.kind) ||
-          (home && e.kind === "goal")) &&
+        ["feedback", "goal", "answer", "contact", "error"].includes(e.kind) &&
         e.agent === recipient,
     )
     .reverse();

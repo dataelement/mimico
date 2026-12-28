@@ -488,16 +488,37 @@ iframe {
   background: #141320;
 }
 .bubble {
-  max-width: 83%;
+  max-width: min(83%, 78ch);
+  min-width: 0;
   padding: 13px 18px;
-  border-radius: 13px;
+  border: 1px solid #ffffff0f;
+  border-radius: 4px 16px 16px;
   white-space: pre-wrap;
-  background: #232132;
+  overflow-wrap: anywhere;
+  background: #2c273e;
   justify-self: start;
 }
+.bubble.contact {
+  border-left: 3px solid var(--lime);
+}
 .bubble.mine {
-  background: #342c4c;
+  background: #59408a;
+  color: #fff;
+  border-color: #b59afa4d;
+  border-radius: 16px 4px 16px 16px;
   justify-self: end;
+}
+.bubble.system {
+  justify-self: center;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 13px;
+  background: #ffffff0b;
+}
+.bubble.system.error {
+  border-color: #ff84953b;
+  background: #fa647d12;
+  color: #ffd9e1;
 }
 #talk,
 #transcript {
@@ -506,9 +527,24 @@ iframe {
 .bubble > small {
   display: block;
   margin-bottom: 3px;
+  color: #c1bcd1;
+}
+.bubble > small > strong {
+  color: var(--lime);
+  font-size: 13px;
 }
 .bubble.mine > small {
-  color: #d6c9ec;
+  text-align: right;
+  color: #e1d5ff;
+}
+.bubble.mine > small > strong {
+  color: white;
+}
+.bubble.system > small > strong {
+  color: inherit;
+}
+.bubble.system.error > small > strong {
+  color: #ffaabb;
 }
 .bubble[data-delivery="unconfirmed"] > small {
   color: #ffd2ac;

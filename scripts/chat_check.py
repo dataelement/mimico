@@ -47,10 +47,17 @@ def check(browser, home):
         if req.method == "GET" and path in files:
             route.fulfill(path=files[path])
         elif req.method == "GET" and path == "api/state":
-            route.fulfill(json=dict(
-                model="fixture", agents=[dict(id="root", name="Mimico", status="idle")],
-                events=events, goals=[], assets=[], environment=[], examples=[],
-            ))
+            route.fulfill(
+                json=dict(
+                    model="fixture",
+                    agents=[dict(id="root", name="Mimico", status="idle")],
+                    events=events,
+                    goals=[],
+                    assets=[],
+                    environment=[],
+                    examples=[],
+                )
+            )
         elif req.method == "POST" and path == "api/action/feedback":
             held.append(route)  # Release explicitly after checking the optimistic UI.
         else:
@@ -82,16 +89,19 @@ def check(browser, home):
     text = "**literal** <b>user text</b>"
     post = submit(text)
     expect(mine).to_contain_text(text)
-    expect(mine.locator("b, strong, .markdown")).to_have_count(0)
+    expect(mine.locator("small > strong")).to_have_text("You")
+    expect(mine.locator("div b, div strong, .markdown")).to_have_count(0)
     # Exercise both orderings of a server event and its POST acknowledgement.
     if not home:
         post.fulfill(json={"queued": True, "event_id": 41})
         expect(page.locator(".mine[data-delivery]")).to_have_count(0)
         expect(mine).to_have_count(1)
-    events.extend([
-        dict(id=42, ts=1700000001, kind="answer", agent="root", text=ANSWER),
-        dict(id=41, ts=1700000000, kind="feedback", agent="root", text=text),
-    ])
+    events.extend(
+        [
+            dict(id=42, ts=1700000001, kind="answer", agent="root", text=ANSWER),
+            dict(id=41, ts=1700000000, kind="feedback", agent="root", text=text),
+        ]
+    )
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     reply = page.locator(".bubble .markdown")
     expect(reply.locator("h2")).to_have_text("Summary")
@@ -116,6 +126,44 @@ def check(browser, home):
     expect(field).to_have_value("recover me")
     expect(failed).to_have_count(0)
     expect(mine).to_have_count(1)
+    events[:0] = [
+        dict(id=45, ts=1700000004, kind="error", agent="root", text="Connection lost"),
+        dict(
+            id=44,
+            ts=1700000003,
+            kind="goal",
+            agent="root",
+            author="root",
+            text="目标 #1 · done · Review",
+        ),
+        dict(
+            id=43,
+            ts=1700000002,
+            kind="goal",
+            agent="root",
+            author="human",
+            text="目标 #1 · Review",
+        ),
+    ]
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator(".bubble.system.error")).to_contain_text("Connection lost")
+    expect(page.locator(".bubble > small > strong")).to_have_text(
+        ["You", "Mimico", "You", "Mimico", "Error"]
+    )
+    for width in (1360, 390):
+        page.set_viewport_size({"width": width, "height": 830})
+        layout = page.locator(".bubble").evaluate_all("""nodes => nodes.map(n => {
+            const r = n.getBoundingClientRect(), parent = n.parentElement;
+            const frame = parent.getBoundingClientRect();
+            const l = r.left - frame.left, right = frame.right - r.right;
+            return [Math.abs(l-right) < 12 ? 'center' : l > right ? 'right' : 'left',
+                    getComputedStyle(n).backgroundColor, n.scrollWidth <= n.clientWidth + 1];
+        })""")
+        assert [p[0] for p in layout] == ["right", "left", "right", "left", "center"], (
+            layout
+        )
+        assert layout[0][1] != layout[1][1]
+        assert all(p[2] for p in layout), layout
     assert not held and not errors, errors
     page.close()
 
