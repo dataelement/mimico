@@ -15,7 +15,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/flight.png" />
-    <img src="docs/assets/three-ways.gif" width="100%" alt="Mimico 想去对岸看花。它造翅膀飞过去，搭桥走过去，又请一只飞鲸捎它一程。" />
+    <img src="docs/assets/two-ways.gif" width="100%" alt="为了去对岸看花，Mimico 可以造一双翅膀飞过去，也可以搭一座桥走过去。" />
   </picture>
 </p>
 

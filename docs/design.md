@@ -8,11 +8,11 @@
 
 Mimico stands at the edge of a cliff. It wants a closer look at the flower on the floating island across the gap. It has no wings.
 
-It could build itself a pair and fly across. It could build a bridge and walk. Or it could ask a friend who can fly for a lift.
+It could build itself a pair and fly across. Or it could build a bridge and walk.
 
-[![Mimico flies, crosses a bridge, and rides a flying whale to the same flower. See the animation on the project page.](assets/flight.png)](../README.md)
+[![Mimico flies on wings it made or walks across a bridge it built. See the animation on the project page.](assets/flight.png)](../README.md)
 
-All three paths lead to the flower. After that first flight, Mimico has wings of its own. Once the bridge is up, its friends can cross too. And after hitching a ride, it knows who to ask for help. **What will Mimico choose the next time it stands at the edge of a cliff?**
+Both paths lead to the same flower. With wings, Mimico can fly across the next gap. With a bridge, anyone can cross this one. **What will Mimico choose the next time it stands at the edge of a cliff?**
 
 Mimico is an AI agent that can write its own tools, modify its plugins, and create other agents. As it tackles today’s task, what new options can it give itself for tomorrow?
 

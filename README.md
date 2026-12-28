@@ -15,7 +15,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/flight.png" />
-    <img src="docs/assets/three-ways.gif" width="100%" alt="Mimico reaches the same flower three ways. It builds wings, walks across a bridge it made, and rides a flying whale." />
+    <img src="docs/assets/two-ways.gif" width="100%" alt="Mimico can reach the flower on the other island by building wings to fly or a bridge to walk across." />
   </picture>
 </p>
 

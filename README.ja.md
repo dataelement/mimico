@@ -15,7 +15,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/flight.png" />
-    <img src="docs/assets/three-ways.gif" width="100%" alt="向こうの島の花を目指す Mimico。自分で翼を作って飛び、橋を架けて歩き、空飛ぶクジラにも乗せてもらいます。" />
+    <img src="docs/assets/two-ways.gif" width="100%" alt="向こうの島の花を目指す Mimico。自分で翼を作って飛ぶことも、橋を架けて歩いて渡ることもできます。" />
   </picture>
 </p>
 

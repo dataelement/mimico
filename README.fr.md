@@ -15,7 +15,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/flight.png" />
-    <img src="docs/assets/three-ways.gif" width="100%" alt="Pour rejoindre la même fleur, Mimico se fabrique des ailes, construit un pont ou demande à une baleine volante de le transporter." />
+    <img src="docs/assets/two-ways.gif" width="100%" alt="Pour rejoindre la fleur sur l’autre île, Mimico peut se fabriquer des ailes et s’envoler ou construire un pont et traverser à pied." />
   </picture>
 </p>
 

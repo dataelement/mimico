@@ -15,7 +15,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/flight.png" />
-    <img src="docs/assets/three-ways.gif" width="100%" alt="Mimico llega a la misma flor de tres maneras. Se fabrica unas alas, construye un puente y cruza a pie, o le pide a una ballena voladora que le lleve." />
+    <img src="docs/assets/two-ways.gif" width="100%" alt="Para llegar a la flor de la otra isla, Mimico puede fabricarse unas alas y volar o construir un puente y cruzar a pie." />
   </picture>
 </p>
 
