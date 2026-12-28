@@ -5,25 +5,26 @@ import re
 from contextlib import closing
 from copy import copy, deepcopy
 from urllib.parse import quote, urlencode, urlsplit
-from uuid import uuid4
-
-from fastapi import HTTPException, Request
-from starlette.concurrency import run_in_threadpool
 
 from mimico import egress, protocol
 from mimico.assets import valid
 from mimico.store import dump
 
-from .connections import _valid_key
+from . import oauth2
+from .http_endpoint import endpoint
+from .tool_grants import ToolGrants, source
 
 _CREATE = "create_http_tool"
 _HELP = (
     "When an external API needs a key or access token, use this first. "
     "Define one fixed HTTPS operation and describe its purpose in the owner's language. "
-    "Specify only credential header names: Authorization/bearer or API key headers/raw. "
-    "The owner gets a secure Connect card in chat. Never ask for credentials in chat, "
-    "files, source or environment variables. Wait for connection before using the tool. "
-    "This handles existing tokens, not OAuth grants, refresh or signing."
+    "Choose fields for existing keys (Authorization/bearer or API key headers/raw), "
+    "or oauth2 for browser authorization with PKCE, provider endpoints, client authentication "
+    "and the minimum scopes. For another operation on the same API host, use oauth2 "
+    "with only connection set to the original OAuth tool name. Each requires owner approval. "
+    "The owner gets a secure Connect card in chat with the callback URL if needed. "
+    "Never request secrets in chat, files, code or environment variables. Never pass secret "
+    "values to this tool. Wait for owner authorization before use."
 )
 _FIELD = {
     "type": "object",
@@ -47,8 +48,25 @@ _SPEC = {
         },
         "method": {"type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]},
         "fields": {"type": "array", "items": _FIELD, "minItems": 1, "maxItems": 4},
+        "oauth2": {
+            "description": "Use instead of fields. Declare a new OAuth grant or reference an existing one.",
+            "anyOf": [
+                oauth2.SCHEMA,
+                {
+                    "type": "object",
+                    "properties": {
+                        "connection": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,47}$",
+                        }
+                    },
+                    "required": ["connection"],
+                    "additionalProperties": False,
+                },
+            ],
+        },
     },
-    "required": ["name", "title", "description", "url", "method", "fields"],
+    "required": ["name", "title", "description", "url", "method"],
     "additionalProperties": False,
 }
 _RAW = re.compile(
@@ -57,7 +75,7 @@ _RAW = re.compile(
 _RESPONSE_LIMIT = 1 << 20
 
 
-def _validate(spec):
+def _validate(spec, records):
     protocol.validate(_SPEC, spec)
     if valid(spec["name"]) in (_CREATE, "web_search") or spec["name"].startswith(
         "runtime-"
@@ -68,16 +86,28 @@ def _validate(spec):
         for k in ("title", "description")
     ):
         raise ValueError("Use a short plain text title and description")
-    url = urlsplit(spec["url"])
-    if (
-        not url.hostname
-        or not egress.public_hostname(url.hostname)
-        or spec["url"] != f"https://{url.hostname}{url.path}"
-        or not re.fullmatch(r"[A-Za-z0-9_./~-]*", url.path)
-        or "//" in url.path
-        or set(url.path.split("/")) & {".", ".."}
-    ):
-        raise ValueError("Use a fixed public HTTPS URL without credentials or query")
+    url = endpoint(spec["url"])
+    if ("fields" in spec) == ("oauth2" in spec):
+        raise ValueError("Choose either fields or oauth2")
+    if "oauth2" in spec:
+        config = spec["oauth2"]
+        if "connection" in config:
+            owner = source(spec)
+            primary = records.get(owner, {}).get("spec")
+            if not primary or "oauth2" not in primary or source(primary) != owner:
+                raise ValueError("Reference an original OAuth tool by name")
+            if endpoint(primary["url"]).hostname != url.hostname:
+                raise ValueError(
+                    "An OAuth connection can only be reused on the same API host"
+                )
+            config = primary["oauth2"]
+        oauth2.validate(config)
+        if spec["url"].rstrip("/") in (
+            config["authorization_url"].rstrip("/"),
+            config["token_url"].rstrip("/"),
+        ):
+            raise ValueError("Use a resource endpoint, not an OAuth endpoint")
+        return
     seen = set()
     for field in spec["fields"]:
         key = field["header"].lower()
@@ -109,7 +139,20 @@ def _parameters(method):
     return {"type": "object", "properties": props, "additionalProperties": False}
 
 
-def _request(spec, fields, payload):
+def _public_result(obj):
+    # A resource can unexpectedly issue a *new* token. Checking only for
+    # echoes of the current grant would let that token enter model history.
+    for key in obj.keys() & {
+        "client_secret",
+        "access_token",
+        "refresh_token",
+        "id_token",
+    }:
+        obj[key] = "[withheld]"
+    return obj
+
+
+def _request(spec, grant, payload):
     """One request, no redirect or automatic retry. Never forward raw provider errors."""
     url = urlsplit(spec["url"])
     path = url.path or "/"
@@ -120,10 +163,21 @@ def _request(spec, fields, payload):
     if "body" in payload:
         headers["Content-Type"] = "application/json"
         body = dump(payload["body"]).encode()
-    for field in spec["fields"]:
-        key = field["header"]
-        prefix = "Bearer " if field["scheme"] == "bearer" else ""
-        headers[key] = prefix + fields[key]
+    if "oauth2" in spec:
+        tokens = grant["tokens"]
+        headers["Authorization"] = "Bearer " + tokens["access_token"]
+        sensitive = (
+            tokens["access_token"],
+            tokens["refresh_token"],
+            grant["client_secret"],
+        )
+    else:
+        fields = grant["fields"]
+        for field in spec["fields"]:
+            key = field["header"]
+            prefix = "Bearer " if field["scheme"] == "bearer" else ""
+            headers[key] = prefix + fields[key]
+        sensitive = fields.values()
     with closing(egress.PublicHTTPSConnection(url.hostname, timeout=15)) as client:
         client.request(spec["method"], path, body=body, headers=headers)
         response = client.getresponse()
@@ -134,10 +188,10 @@ def _request(spec, fields, payload):
     if len(raw) > _RESPONSE_LIMIT:
         return {"status": status, "error": "Response exceeds 1 MiB"}
     text = raw.decode()
-    data = json.loads(text) if text else None
+    data = json.loads(text, object_hook=_public_result) if text else None
     normalized = dump(data)
-    for secret in fields.values():
-        if any(
+    for secret in sensitive:
+        if secret and any(
             value in text or value in normalized
             for value in (secret, quote(secret, safe=""), dump(secret)[1:-1])
         ):
@@ -148,51 +202,12 @@ def _request(spec, fields, payload):
 def register(app, vault, lock):
     engine = app.state.engine
     assets = engine.assets
-    records = engine.s.setting("http_tools", {})
-    credentials = {}
-    revisions = {}
-
-    def public():
-        with lock:
-            return [
-                dict(
-                    **row["spec"],
-                    connected=name in credentials,
-                    rejected=bool(row.get("rejected")),
-                    requested=row["requested"],
-                    revision=revisions[name],
-                    persistent=vault.persistent,
-                )
-                for name, row in records.items()
-            ]
+    grants = ToolGrants(app, vault, lock)
+    records = grants.records
 
     def invoke(spec, params, payload):
         protocol.validate(params, payload)
-        name = spec["name"]
-        # Assets.invoke serializes each operation with replacement and revocation.
-        fields = credentials.get(name)
-        if not fields:
-            return {
-                "connection_required": True,
-                "requested": records[name]["requested"],
-                "message": "Wait for the owner to connect this tool in the console.",
-            }
-        try:
-            result = _request(spec, fields, payload)
-        except Exception:  # noqa: BLE001 - Never forward exceptions from the external service.
-            return {"error": "No usable response. Check the outcome before retrying."}
-        if result["status"] == 401:
-            # Suspend this binding and show the card again. Only the owner
-            # may replace or remove a stored credential.
-            with lock:
-                credentials.pop(name, None)
-                revisions[name] = uuid4().hex
-                records[name]["rejected"] = True
-                engine.s.set("http_tools", records)
-            result["message"] = (
-                "Credential rejected. Wait for the owner to reconnect using the card in chat."
-            )
-        return result
+        return grants.invoke(spec, payload, _request)
 
     def registry_for(spec):
         # Do not mutate an iterator being read by the model or the UI.
@@ -208,7 +223,7 @@ def register(app, vault, lock):
         return registry.external
 
     def create(spec):
-        _validate(spec)
+        _validate(spec, records)
         name = spec["name"]
         # A nested program may already own an asset lock. Never wait on another.
         guard = assets.locks[name]
@@ -229,9 +244,9 @@ def register(app, vault, lock):
                     row = {"spec": spec, "requested": True}
                     engine.s.set("http_tools", {**records, name: row})
                     records[name] = row
-                    revisions[name] = uuid4().hex
+                    grants.invalidate(name)
                     assets.external = registry
-                if name in credentials:
+                if grants.connected(name):
                     message = "Already connected. Use the existing tool within the owner's permissions."
                 elif records[name]["requested"]:
                     message = "A connection card is visible in chat. Wait for confirmation. Do not request environment variables."
@@ -239,7 +254,7 @@ def register(app, vault, lock):
                     message = "The owner declined or revoked access. Respect that decision. Only the owner can reconnect in Tools."
                 return {
                     "name": name,
-                    "connected": name in credentials,
+                    "connected": grants.connected(name),
                     "requested": records[name]["requested"],
                     "message": message,
                 }
@@ -249,79 +264,12 @@ def register(app, vault, lock):
     def restore():
         for name, row in records.items():
             spec = row["spec"]
-            _validate(spec)
+            _validate(spec, records)
             if name != spec["name"]:
                 raise ValueError("Mismatched HTTPS tool name")
             assets.external = registry_for(spec)
-            revisions[name] = uuid4().hex
-            saved = vault.get("http_tool/" + name)
-            if (
-                saved
-                and saved["spec"] == spec
-                and row["requested"]
-                and not row.get("rejected")
-            ):
-                credentials[name] = saved["fields"]
+            grants.restore(name)
 
-    def update(name, body):
-        if name not in records:
-            raise HTTPException(404, "Unknown tool")
-        with assets.locks[name], lock:
-            if body.get("revision") != revisions[name]:
-                raise HTTPException(409, "Review the current connection request")
-            spec = records[name]["spec"]
-            clear = body.get("clear") is True
-            fields = body.get("fields")
-            if not (
-                clear
-                and set(body) == {"revision", "clear"}
-                or (
-                    set(body) == {"revision", "fields"}
-                    and isinstance(fields, dict)
-                    and fields.keys() == {f["header"] for f in spec["fields"]}
-                    and all(v and _valid_key(v) for v in fields.values())
-                )
-            ):
-                raise HTTPException(400, "Invalid credentials")
-            try:
-                vault.save(
-                    "http_tool/" + name,
-                    None if clear else {"spec": spec, "fields": fields},
-                )
-            except OSError:
-                raise HTTPException(503, "Could not save connection") from None
-            row = {"spec": spec, "requested": not clear}
-            engine.s.set("http_tools", {**records, name: row})
-            records[name] = row
-            revisions[name] = uuid4().hex
-            if clear:
-                credentials.pop(name, None)
-            else:
-                credentials[name] = fields
-                engine.send(
-                    "root",
-                    f"Tool {name} is connected. Use ext_{name} within the existing goal and approvals.",
-                    sender="connection",
-                )
-        return {"ok": True}
-
-    @app.post("/api/tool-connections/{name}")
-    async def save(name: str, request: Request):
-        invalid = HTTPException(400, "Invalid connection request")
-        if (
-            request.headers.get("content-type", "").split(";")[0].strip()
-            != "application/json"
-        ):
-            raise invalid
-        try:
-            body = await request.json()
-        except (ValueError, RecursionError):
-            raise invalid from None
-        if not isinstance(body, dict):
-            raise invalid
-        return await run_in_threadpool(update, name, body)
-
-    app.state.tool_connections = public
     # Respect tools already installed under this name on older instances.
     creator = _CREATE
     suffix = 1

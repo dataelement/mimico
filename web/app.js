@@ -19,6 +19,7 @@ import { islandDirectory, islandMarkers, locations } from "./world.js";
 import { runtimeLabel, runtimeOptions, dshDetails } from "./runtime-ui.js";
 import { renderMarkdown } from "./markdown.js";
 import { Outbox } from "./outbox.js";
+import { oauthReturn } from "./oauth.js";
 import {
   pendingConnections,
   pendingLabel,
@@ -1448,6 +1449,7 @@ async function navigate() {
   close();
   openChat = false;
   frameVersion = null;
+  const authorization = oauthReturn();
   const service = /^#connect\/([a-z][a-z0-9_-]{0,47})$/.exec(location.hash);
   route = service ? "settings" : current();
   filter = "";
@@ -1457,6 +1459,7 @@ async function navigate() {
   player = null;
   if (state) render();
   else await refresh(true);
+  if (authorization && route === "tools") toast(authorization);
   if (service && state?.connections && location.hash === service[0]) {
     window.history.replaceState(null, "", "#settings");
     openService(service[1] === "model" ? "model" : "service/" + service[1]);

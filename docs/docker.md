@@ -37,9 +37,18 @@ If your network requires an upstream proxy, set `HTTPS_PROXY` in the console pro
 
 Workers still use `--network=none` to prevent direct external connections. At startup DSH accepts known inactive Linux tunnel devices on Docker Desktop. An active non-loopback interface or an unrecognized device fails the isolation check. Short-lived Python jobs have no proxy.
 
+## OAuth 2.0
+
+1. Open the tool's connection card. Compare the API method and URL, authorization page, token endpoint and requested permissions with the provider's documentation. Decline untrusted requests.
+2. Copy the **exact callback URL** into your provider's app settings. Use the same browser and origin for the entire flow. For a local installation, open Mimico on `http://127.0.0.1:3000` if the provider allows loopback callbacks. For a server, use a stable authenticated HTTPS origin. Preserve the public host and scheme when proxying to the console. Disable query logging for `/oauth/callback/` and request body logging for the console.
+3. Enter the app's client ID and, for a confidential client, its client secret in the form. Sign in on the provider's website. A successful callback wakes the lead agent unless paused. A pending login expires after ten minutes or a restart.
+4. A second operation on the same API host can refer to this grant. Review it separately in the console. Approval allows repeated calls to that method and path. A new permission scope needs a new grant. Reconnecting or removing the primary connection disconnects dependent operations. Removing a local connection does not revoke the account at the provider.
+
+The [OAuth adapter](../integrations/oauth2.py) supports authorization code with S256 PKCE, Bearer tokens, and basic, form-post or public clients. The provider must support a GET callback and the requested scopes. Mimico checks for expiry on use, renews when a refresh token is available, and persists rotated tokens before calling the API. It never automatically replays a business request after HTTP 401. If renewal is rejected, reconnect from the card. See the [two-wake test](../tests/test_dsh_oauth.py).
+
 ## Credentials and backups
 
-The lead agent can request an API key or an existing Bearer access token for a fixed HTTPS operation. Review the domain, path and method in the chat card before connecting. The agent controls query parameters and JSON bodies and may call that operation repeatedly. Only authorize services you trust. The host adds the headers, checks the public IP on every call, and does not follow redirects. Credentials stay in the vault. The tool definition and connection status are visible. Use **Tools** to replace or revoke access. OAuth sign-in, token exchange and automatic renewal require a separate integration.
+The lead agent can request an API key or an existing Bearer access token for a fixed HTTPS operation. Review the domain, path and method in the chat card before connecting. The agent controls query parameters and JSON bodies and may call that operation repeatedly. Only authorize services you trust. The host adds the headers, checks the public IP on every call, and does not follow redirects. Credentials stay in the vault. The tool definition and connection status are visible. Use **Tools** to replace or revoke access.
 
 The console loads the connection, search and onboarding extensions. The `web_search` tool starts disabled. The server uses AES-256-GCM to encrypt the model address, ID and key, paid search credentials, configured tool tokens and registered service fields. The host decrypts them in memory before scheduling work. Removing a connection clears the current saved credential. It does not revoke credentials at the provider or erase backups.
 

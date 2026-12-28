@@ -95,6 +95,7 @@ Le parcours [Premiers pas](docs/first-steps.md) vous propose de choisir la langu
 
 - Dans « Paramètres → Connexions » ou via l’icône de clé du chat, saisissez l’URL de base, l’identifiant du modèle, la clé API et les identifiants des services de recherche et des outils. La fenêtre précise comment les clés sont conservées et permet de les supprimer. Mimico vérifie la connexion au premier appel. Gardez les clés hors des objectifs et des messages.
 - Si une API demande une clé ou un jeton d’accès, l’agent principal peut créer un outil. Vérifiez la méthode et l’URL sur la carte de la discussion avant de saisir vos identifiants dans le formulaire dédié. Cet accès autorise des appels répétés à cette adresse. Vous pouvez le modifier ou le révoquer dans **Outils**.
+- Pour [OAuth 2.0](docs/docker.md#oauth-20), copiez l’URL de rappel de la carte dans les paramètres de l’application et connectez-vous sur le site du fournisseur. Si celui-ci émet un jeton de renouvellement, Mimico renouvelle l’accès au besoin. Chaque opération supplémentaire requiert votre accord.
 - Avec `web_search`, vous pouvez utiliser Mwmbl sans clé, héberger votre propre instance SearXNG ou fournir vos clés pour Brave Search et Tavily. Cet outil n’envoie des requêtes qu’une fois activé. Avant d’activer cette fonction, consultez les [conditions d’utilisation, les licences et les limites de confidentialité](docs/first-steps.md#联网搜索与凭据).
 
 La commande `python -m mimico` seule ne charge aucune de ces extensions.

@@ -821,7 +821,87 @@ dialog:has(#tool-credentials) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+#tool-credentials:has(.oauth-provider, .oauth-tags) {
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+dialog:has(.oauth-provider) {
+  width: min(94vw, 684px);
+}
+.oauth-provider {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  color: #d6cfee;
+  padding: 14px;
+  background: #211d32;
+  border-radius: 12px;
+}
+.oauth-provider p {
+  color: var(--white);
+  font-size: 14px;
+}
+.oauth-provider code,
+.oauth-redirect code,
+.oauth-tags code {
+  display: block;
+  color: #cec4e0;
+  font: 13px/1.45 var(--mono);
+  user-select: all;
+}
+.oauth-provider code strong {
+  color: var(--white);
+}
+.oauth-tags,
+.oauth-redirect {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 6px;
+}
+.oauth-tags code {
+  color: var(--cyan);
+  background: #74d7ef16;
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.oauth-redirect {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.oauth-redirect code {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.oauth-redirect button {
+  color: var(--lime);
+  padding: 6px 8px;
+}
+.oauth-app {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+@media (min-width: 640px) {
+  .oauth-provider > div {
+    display: grid;
+    grid-template-columns: 30% minmax(0, 1fr);
+    gap: 8px;
+    align-items: baseline;
+  }
+  .oauth-provider .oauth-tags {
+    margin-top: 0;
+  }
+  #tool-credentials:has(.oauth-provider) .actions {
+    margin-top: 0;
+  }
+}
 @media (max-width: 540px) {
+  #tool-credentials:has(.oauth-provider, .oauth-tags) {
+    padding: 16px;
+  }
   .tool-request {
     padding: 12px;
   }

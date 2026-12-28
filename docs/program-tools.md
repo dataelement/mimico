@@ -19,6 +19,30 @@ print(tools.describe("core.set_wakeup"))
 
 环境工具和自建工具使用注册名。例如模型调用名为 `ext_sensor` 的外部工具时，程序按注册名 `sensor` 调用。宿主操作使用 `core.` 前缀，避免与业务工具重名。`core.goal` 等操作仍受原来的角色限制。程序已有 Python 执行环境，可以按工具名直接调用，无需嵌套调用 `bash` 或 `invoke`。DSH 内部插件提供的专用工具不属于宿主目录。
 
+## 申请 OAuth 2.0 授权
+
+默认部署中，DSH 主脑可通过 `tools.describe("create_http_tool")` 查看当前参数。声明工具时，已有密钥使用 `fields`，OAuth 2.0 使用 `oauth2`，二选一。工具参数只包含公开信息。请从实际服务商文档获取地址、客户端类型和所需权限。以下地址只说明格式。
+
+```python
+from mimico import tools
+
+tools.call("create_http_tool", {
+    "name": "read_events",
+    "title": "查看日程",
+    "description": "读取近期日程以生成每日简报",
+    "method": "GET",
+    "url": "https://api.example.org/v1/events",
+    "oauth2": {
+        "authorization_url": "https://login.example.org/authorize",
+        "token_url": "https://api.example.org/token",
+        "scopes": ["events.read"],
+        "client_auth": "basic",
+    },
+})
+```
+
+`client_auth` 可选 `basic`、`post` 或 `none`。用户从[授权卡片](docker.zh-CN.md#oauth-20)连接后，主脑在下一次唤醒时可调用 `tools.call("read_events", {"query": {"limit": 10}})`。无需读取密钥或自行维护令牌。对同一 API 主机申请新操作时，改用 `"oauth2": {"connection": "read_events"}` 可请求复用原账号，须经用户单独批准。原授权不会自动获得新权限。
+
 ## 让程序根据反馈决定下一步
 
 假设宿主注册了 `sensor` 工具，接受通道编号，返回 `{"value": 12}`。下面的脚本在读数达到阈值时提前返回。它不需要把每次读数都交给模型。

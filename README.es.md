@@ -95,6 +95,7 @@ La guía [Primeros pasos](docs/first-steps.md) te permite elegir el idioma antes
 
 - En «Ajustes → Conexiones» o con el botón de la llave del chat, introduce la URL base, el ID del modelo, la clave de API y las credenciales de búsqueda y herramientas. El diálogo indica cómo se guardan las claves y permite borrarlas. Mimico verifica la conexión al usarla por primera vez. Evita incluir claves en los objetivos y mensajes.
 - Si una API requiere una clave o un token de acceso, el agente principal puede crear una herramienta. Comprueba el método y la URL de la tarjeta en el chat antes de introducir la credencial en el formulario. Esto permite llamadas repetidas a ese destino. En **Herramientas** puedes cambiar o revocar el acceso.
+- Para [OAuth 2.0](docs/docker.md#oauth-20), copia la URL de retorno de la tarjeta en los ajustes de la aplicación e inicia sesión en el sitio del proveedor. Si el proveedor emite un token de renovación, Mimico renueva el acceso cuando lo necesita. Aprueba cada operación adicional por separado.
 - Con `web_search` puedes usar Mwmbl sin clave, alojar tu propia instancia de SearXNG o usar Brave Search o Tavily con tu propia clave. Esta herramienta solo envía consultas cuando está activada. Antes de activar la búsqueda, consulta las [condiciones de uso, las licencias y las restricciones de privacidad](docs/first-steps.md#联网搜索与凭据).
 
 El comando `python -m mimico` por sí solo no carga estas extensiones.

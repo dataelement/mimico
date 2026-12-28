@@ -95,6 +95,7 @@ python -m mimico --extension integrations.welcome \
 
 - Open **Settings → Connections** or click the key in chat to enter the model URL, model ID, API key, or credentials for search and tools. The dialog shows how keys are stored and lets you remove them. Mimico tests the connection on first use. Keep secrets out of goals and chat.
 - For an API that needs a key or access token, the lead agent can create a tool. Review its method and URL on the chat card, then enter the credential in the separate form. You can replace or revoke access in **Tools**. Connecting allows repeated calls to that endpoint.
+- For [OAuth 2.0](docs/docker.md#oauth-20), copy the callback URL from the card to the provider’s app settings and sign in on their site. Mimico renews tokens on use when the provider issues a refresh token. Approve each additional operation separately.
 - `web_search` supports Mwmbl without a key, self-hosted SearXNG, and Brave Search or Tavily with your own API key. This tool sends queries only when enabled. Review the [usage, licensing, and privacy limits](docs/first-steps.md#联网搜索与凭据) before enabling search.
 
 ## Connect a model

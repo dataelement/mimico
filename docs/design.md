@@ -16,7 +16,7 @@ Users provide goals and tools without a separate environment setup step. A tool 
 
 The lead agent can [write programs that combine authorized tools](program-tools.md) to carry out its plans. Creating, combining, or sharing tools grants no additional permissions. The host isolates code, holds credentials, and checks each registered tool call.
 
-DSH agents can use [public HTTPS](docker.md#network-access) by default. Programs can send data they can read. For an authenticated operation the lead agent [defines a tool](../integrations/http_tools.py). The owner reviews the method and destination and enters credentials in a dedicated form. Only the host attaches those credentials to calls. Revocation blocks future calls. Offline mode disables both the public proxy and these agent-defined HTTPS tools. Host-managed OAuth and token renewal remain planned.
+DSH agents can use [public HTTPS](docker.md#network-access) by default. Programs can send data they can read. For an authenticated operation the lead agent [defines a tool](../integrations/http_tools.py). The owner reviews the method and destination and enters credentials in a dedicated form. Only the host attaches those credentials to calls. Revocation blocks future calls. Offline mode disables both the public proxy and these agent-defined HTTPS tools. For [OAuth 2.0](docker.md#oauth-20), the agent chooses the service, operation and scopes. The owner verifies them. A trusted host adapter manages authorization and renewal. A second operation needs separate consent even if it uses the same account.
 
 ## Human feedback guides the next action
 
@@ -48,3 +48,4 @@ To assess autonomy, record what people supplied in advance, where they intervene
 | v4 | To let agents explore new services, [DSH sessions](dsh.md) now get public HTTPS access by default, including on upgrade. Use `offline` to keep the previous restriction. |
 | v5 | [Model settings](../tests/test_context_runtime.py) replace the fixed 65,536-token window. Live Context and DSH share one budget so manual edits and automatic compaction use the same limits. Existing connections without limits default to 128,000 tokens and 4,096 output tokens. |
 | v6 | [Tool authorization](../tests/test_http_tools.py) separates defining an operation from granting it access. Owners can connect a key or token in chat without editing the deployment. Existing host connections keep their permissions. |
+| v7 | [Browser authorization](../integrations/oauth_browser.py) and [token renewal](../integrations/oauth2.py) let agents build authenticated tools without receiving credentials. [Grants](../tests/test_tool_grants.py) bind each operation to one account. Existing keys and Bearer tokens still work. |

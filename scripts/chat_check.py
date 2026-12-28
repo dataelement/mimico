@@ -2,12 +2,13 @@
 
 import shutil
 from pathlib import Path
+from urllib.parse import urlencode
 
 from playwright.sync_api import expect, sync_playwright
 
-
 ROOT = Path(__file__).resolve().parents[1]
 URL = "http://127.0.0.1/"
+SIGN_IN = "https://login.example.org/authorize"
 ANSWER = """## Summary
 
 把**「示例」**改为
@@ -65,8 +66,12 @@ def check(browser, home):
         elif req.method == "POST" and path in {
             "api/action/feedback",
             "api/tool-connections/weather",
+            "api/tool-connections/weather/oauth/start",
+            "api/tool-connections/linked",
         }:
             held.append(route)  # Release explicitly after checking the optimistic UI.
+        elif req.method == "GET" and path == SIGN_IN:
+            route.fulfill(content_type="text/html", body="<h1>Mock sign-in</h1>")
         else:
             errors.append("Unexpected request " + path)
             route.abort()
@@ -172,6 +177,7 @@ def check(browser, home):
         assert layout[0][1] != layout[1][1]
         assert all(p[2] for p in layout), layout
     check_tools(page, home, events, held, connections, field)
+    check_oauth(page, home, held, connections)
     assert not held and not errors, errors
     page.close()
 
@@ -328,6 +334,131 @@ def check_tools(page, home, events, held, connections, field):
             assert form.evaluate("f => f.scrollWidth <= f.clientWidth")
             page.keyboard.press("Escape")
             expect(form).to_have_count(0)
+
+
+def check_oauth(page, home, held, connections):
+    """Exercise the credential form, browser handoff and account sharing offline."""
+    primary = connections[0]
+    primary.pop("fields")
+    auth = {
+        "authorization_url": SIGN_IN,
+        "token_url": "https://token.example.org/token",
+        "client_auth": "basic" if home else "none",
+        "scopes": ["sample.read", "offline_access", "<em>text</em>"],
+    }
+    callback = "oauth/callback/" + "5" * 24
+    primary.update(
+        title="Local forecast",
+        description="Check the hourly forecast",
+        revision="oauth",
+        requested=True,
+        oauth2=auth,
+        redirect_path="/" + callback,
+    )
+    page.evaluate("localStorage.setItem('mimico.language', 'en')")
+    page.goto(URL + ("#home" if home else "#chat"))
+    page.reload()
+    if home:
+        page.locator("#talk-open").click()
+    page.locator('[data-cmd="tool-connect:weather"]').click()
+    form = page.locator("#tool-credentials")
+    submit = form.locator('[type="submit"]')
+    expect(form.locator(".oauth-redirect code")).to_have_text(URL + callback)
+    expect(form.locator(".oauth-provider strong")).to_have_text(
+        ["login.example.org", "token.example.org"]
+    )
+    expect(form.locator(".oauth-tags code")).to_have_text(auth["scopes"])
+    expect(form.locator("em")).to_have_count(0)
+    expect(form.locator("input[type=password]")).to_have_count(int(home))
+    for width in (320, 1512):
+        page.set_viewport_size({"width": width, "height": 800})
+        assert form.evaluate("f => f.scrollWidth <= f.clientWidth")
+    page.evaluate("""Object.defineProperty(navigator, 'clipboard', {
+        value: {writeText: async value => {window.copied = value;}}
+    })""")
+    form.locator(".oauth-redirect button").click()
+    assert page.evaluate("window.copied") == URL + callback
+    api = URL + "api/tool-connections/weather/oauth/start"
+    secret = "dummy-secret" if home else ""
+
+    def start(target):
+        form.get_by_label("Client ID").fill("client-id")
+        if secret:
+            form.get_by_label("Client Secret").fill(secret)
+        with page.expect_request(api):
+            submit.click()
+        post = held.pop()
+        assert post.request.post_data_json == {
+            "revision": "oauth",
+            "client_id": "client-id",
+            "client_secret": secret,
+        }
+        assert all(not x.input_value() for x in form.locator("input").all())
+        post.fulfill(json={"authorization_url": target})
+
+    url = (
+        SIGN_IN + "?" + urlencode({"redirect_uri": URL + callback, "state": "fixture"})
+    )
+    for bad in [
+        url.replace("login.", "elsewhere."),
+        url.replace("authorize", "other"),
+        url.replace("callback", "wrong"),
+    ]:
+        start(bad)
+        expect(form.locator('[role="alert"]')).to_be_visible()
+        assert "dummy-secret" not in page.content()
+    start(url)
+    expect(page.locator("h1")).to_have_text("Mock sign-in")
+    assert page.url == url
+    for status, message in (
+        ("denied", "Access denied"),
+        ("error", "Authorization failed"),
+        ("success", "Authorization complete"),
+    ):
+        primary.update(connected=status == "success")
+        page.goto(URL + "#oauth/" + status)
+        expect(page.locator("#toast")).to_contain_text(message)
+        assert page.url == URL + "#tools"
+    assert page.evaluate(
+        "!JSON.stringify([sessionStorage,localStorage]).includes('dummy-secret')"
+    )
+    linked = dict(
+        primary,
+        name="linked",
+        title="Another operation",
+        url="https://data.example.org/v1/report",
+        revision="linked1",
+        connected=False,
+        source_connected=False,
+        scopes=auth["scopes"],
+        oauth2={"connection": "weather"},
+    )
+    connections.append(linked)
+    page.reload()
+    link = page.locator('[data-cmd="tool-connect:linked"]')
+    link.click()
+    expect(form).to_contain_text("Connect weather first")
+    expect(submit).to_be_hidden()
+    page.keyboard.press("Escape")
+    linked.update(source_connected=True, revision="linked2")
+    page.reload()
+    link.click()
+    expect(form).to_contain_text("account connected to weather")
+    expect(form.locator("input")).to_have_count(0)
+    with page.expect_request(URL + "api/tool-connections/linked"):
+        submit.click()
+    post = held.pop()
+    assert post.request.post_data_json == {"revision": "linked2", "approve": True}
+    linked.update(connected=True)
+    primary.update(dependents=["linked"])
+    post.fulfill(json={"ok": True})
+    expect(link).to_have_count(0)
+    expect(page.locator('[data-cmd="tool-revoke:linked"]')).to_be_visible()
+    for action in ["connect", "revoke"]:
+        page.locator(f'[data-cmd="tool-{action}:weather"]').click()
+        expect(form).to_contain_text("also disconnect")
+        expect(form).to_contain_text("linked")
+        page.keyboard.press("Escape")
 
 
 if __name__ == "__main__":

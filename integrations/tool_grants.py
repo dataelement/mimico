@@ -1,0 +1,285 @@
+"""Host-side grants for fixed operations. Agents see metadata, never the grant."""
+
+import threading
+from collections import defaultdict
+from uuid import uuid4
+
+from fastapi import HTTPException, Request
+from starlette.concurrency import run_in_threadpool
+
+from . import oauth2, oauth_browser
+from .connections import _valid_key
+
+
+def source(spec):
+    return spec.get("oauth2", {}).get("connection", spec["name"])
+
+
+class ToolGrants:
+    def __init__(self, app, vault, lock):
+        self.engine = app.state.engine
+        self.vault = vault
+        self.lock = lock
+        self.records = self.engine.s.setting("http_tools", {})
+        self.revisions = {}
+        self.active = {}
+        # Serialize use, rotation and revocation across all operations sharing
+        # an account. Network I/O must not block unrelated console settings.
+        self.connections = defaultdict(threading.Lock)
+        app.state.tool_connections = self.public
+        oauth_browser.register(app, self)
+
+        @app.post("/api/tool-connections/{name}")
+        async def save(name: str, request: Request):
+            body = await oauth_browser.owner_data(request)
+            return await run_in_threadpool(self.update, name, body)
+
+    def invalidate(self, name):
+        self.revisions[name] = uuid4().hex
+        return self.revisions[name]
+
+    def _invalidate_group(self, owner):
+        for name, row in self.records.items():
+            if source(row["spec"]) == owner:
+                self.invalidate(name)
+
+    def connected(self, name):
+        spec = self.records[name]["spec"]
+        owner = source(spec)
+        grant = self.active.get(owner)
+        return grant is not None and (name == owner or grant["links"].get(name) == spec)
+
+    def review(self, name, body):
+        if name not in self.records:
+            raise HTTPException(404, "Unknown tool")
+        if body.get("revision") != self.revisions[name]:
+            raise HTTPException(409, "Review the current connection request")
+        return self.records[name]["spec"]
+
+    def public(self):
+        with self.lock:
+            items = []
+            for name, row in self.records.items():
+                spec = row["spec"]
+                item = dict(
+                    **spec,
+                    connected=self.connected(name),
+                    requested=row["requested"],
+                    rejected=bool(row.get("rejected")),
+                    revision=self.revisions[name],
+                    persistent=self.vault.persistent,
+                )
+                if "oauth2" in spec:
+                    owner = source(spec)
+                    if name == owner:
+                        item["redirect_path"] = oauth_browser.redirect_path(
+                            spec["oauth2"]
+                        )
+                        item["dependents"] = list(
+                            self.active.get(name, {}).get("links", {})
+                        )
+                    else:
+                        item["source_connected"] = self.connected(owner)
+                        item["scopes"] = self.records[owner]["spec"]["oauth2"]["scopes"]
+                items.append(item)
+            return items
+
+    def restore(self, name):
+        self.invalidate(name)
+        row = self.records[name]
+        if source(row["spec"]) != name or not row["requested"] or row.get("rejected"):
+            return
+        saved = self.vault.get("http_tool/" + name)
+        if not saved or saved["spec"] != row["spec"]:
+            return
+        # An owner approved each linked operation independently. A changed or
+        # declined binding can never acquire a saved token from a sibling.
+        if "oauth2" in row["spec"]:
+            saved = {
+                **saved,
+                "links": {
+                    k: v
+                    for k, v in saved["links"].items()
+                    if self.records.get(k) == {"spec": v, "requested": True}
+                },
+            }
+        self.active[name] = saved
+
+    def _persist(self, owner, grant):
+        try:
+            self.vault.save("http_tool/" + owner, grant)
+        except OSError:
+            raise HTTPException(503, "Could not save connection") from None
+        if grant is None:
+            self.active.pop(owner, None)
+        else:
+            self.active[owner] = grant
+
+    def _change(self, name, grant, *, rejected=False):
+        spec = self.records[name]["spec"]
+        owner = source(spec)
+        enabled = grant is not None and (name == owner or name in grant["links"])
+        row = {"spec": spec, "requested": rejected or enabled}
+        if rejected:
+            row["rejected"] = True
+        # Commit public state before activating a new credential. A storage
+        # error must not authorize an operation that the UI reports as failed.
+        if row != self.records[name]:
+            self.engine.s.set("http_tools", {**self.records, name: row})
+        try:
+            if rejected:
+                # Suspend, retaining the encrypted record until owner action.
+                self.active.pop(owner, None)
+            elif owner == name or grant is not None:
+                self._persist(owner, grant)
+        except HTTPException:
+            if row != self.records[name]:
+                self.engine.s.set("http_tools", self.records)
+            raise
+        self.records[name] = row
+        self._invalidate_group(owner)
+        if enabled:
+            self.engine.send(
+                "root",
+                f"Tool {name} is connected. Use ext_{name} within the existing goal and approvals.",
+                sender="connection",
+            )
+
+    def update(self, name, body):
+        with self.lock:
+            spec = self.review(name, body)
+        owner = source(spec)
+        clear = body.get("clear") is True and set(body) == {"revision", "clear"}
+        with self.connections[owner], self.lock:
+            self.review(name, body)
+            if owner != name:
+                if not clear and not (
+                    body.get("approve") is True
+                    and set(body) == {"revision", "approve"}
+                    and owner in self.active
+                ):
+                    raise HTTPException(400, "Connect the original operation first")
+                grant = self.active.get(owner)
+                if grant:
+                    links = grant["links"].copy()
+                    if clear:
+                        links.pop(name, None)
+                    else:
+                        links[name] = spec
+                    grant = {**grant, "links": links}
+            elif clear:
+                grant = None
+            else:
+                fields = body.get("fields")
+                if (
+                    "fields" not in spec
+                    or set(body) != {"revision", "fields"}
+                    or not isinstance(fields, dict)
+                    or fields.keys() != {f["header"] for f in spec["fields"]}
+                    or not all(v and _valid_key(v) for v in fields.values())
+                ):
+                    raise HTTPException(400, "Invalid credentials")
+                grant = {"spec": spec, "fields": fields}
+            self._change(name, grant)
+        return {"ok": True}
+
+    def complete(self, name, flow, code):
+        tokens = oauth2.exchange(
+            flow["config"],
+            flow["client_id"],
+            flow["client_secret"],
+            flow["redirect_uri"],
+            code,
+            flow["verifier"],
+        )
+        with self.connections[name], self.lock:
+            # Recheck after exchange. A late callback cannot undo a revoke.
+            spec = self.review(name, flow)
+            self._change(
+                name,
+                {
+                    "spec": spec,
+                    "client_id": flow["client_id"],
+                    "client_secret": flow["client_secret"],
+                    "tokens": tokens,
+                    "links": {},
+                },
+            )
+
+    def _renew(self, owner, grant):
+        try:
+            if not grant["tokens"]["refresh_token"]:
+                raise oauth2.OAuthError
+            tokens = oauth2.refresh(
+                grant["spec"]["oauth2"],
+                grant["client_id"],
+                grant["client_secret"],
+                grant["tokens"],
+            )
+        except oauth2.OAuthError as exc:
+            if exc.temporary:
+                return {
+                    "error": "Authorization service unavailable. Operation not sent."
+                }
+            with self.lock:
+                self._change(owner, None, rejected=True)
+            return {
+                "connection_required": True,
+                "message": "Wait for the owner to reconnect. Operation not sent.",
+            }
+        with self.lock:
+            try:
+                self._persist(owner, {**grant, "tokens": tokens})
+            except HTTPException:
+                # A rotating refresh token may already be invalid at the provider.
+                self._change(owner, None, rejected=True)
+                return {
+                    "connection_required": True,
+                    "error": "Could not save renewal. Operation not sent.",
+                }
+        return None
+
+    def invoke(self, spec, payload, request):
+        owner = source(spec)
+        with self.connections[owner]:
+            if not self.connected(spec["name"]):
+                return {
+                    "connection_required": True,
+                    "requested": self.records[spec["name"]]["requested"],
+                    "message": "Wait for the owner to connect this tool in the console.",
+                }
+            grant = self.active[owner]
+            oauth = "oauth2" in spec
+            renewed = False
+            if oauth and oauth2.needs_refresh(grant["tokens"]):
+                error = self._renew(owner, grant)
+                if error:
+                    return error
+                grant = self.active[owner]
+                renewed = True
+            try:
+                result = request(spec, grant, payload)
+            except Exception:  # noqa: BLE001 - Never reflect external service exceptions.
+                return {
+                    "error": "No usable response. Check the outcome before retrying."
+                }
+            if result["status"] == 401:
+                # An early expiry can happen without expires_in. Renew once for
+                # the next call, never blindly replay the resource operation.
+                if oauth and not renewed and grant["tokens"]["refresh_token"]:
+                    error = self._renew(owner, grant)
+                    if error:
+                        return {
+                            "status": 401,
+                            "message": "Authorization failed. Check the operation before retrying.",
+                        }
+                    result["message"] = (
+                        "Credential renewed. Operation not replayed. Check the outcome before retrying."
+                    )
+                else:
+                    with self.lock:
+                        self._change(owner, None, rejected=True)
+                    result["message"] = (
+                        "Credential rejected. Wait for the owner to reconnect using the card in chat."
+                    )
+            return result

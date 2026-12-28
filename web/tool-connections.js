@@ -1,4 +1,5 @@
 import { lang, t } from "./i18n.js";
+import { bindCopy, oauthFields, oauthText, visitProvider } from "./oauth.js";
 
 // Only connection requests published by the server can open this form.
 // Agent messages, tool names and descriptions are never interpreted as HTML.
@@ -121,7 +122,8 @@ function endpoint(c, esc) {
 }
 
 export function connectionCard(c, { btn, esc, ic }, inChat = false) {
-  const connect = tr("connect", c.name);
+  const linked = c.oauth2?.connection;
+  const connect = c.oauth2 ? oauthText("review") : tr("connect", c.name);
   const status = c.connected
     ? t("已配置")
     : c.requested
@@ -129,7 +131,7 @@ export function connectionCard(c, { btn, esc, ic }, inChat = false) {
       : t("未配置");
   return `<section class="tool-connection ${inChat ? "tool-request" : "row"}">
     <div class="grow">
-      <small>${ic("key", 15)} ${c.rejected ? tr("rejected") : status}</small>
+      <small>${ic("key", 15)} ${c.rejected ? tr("rejected") : status}${c.oauth2 ? " · OAuth 2.0" : ""}</small>
       <h3><bdi>${esc(c.title)}</bdi>${inChat ? "" : ` <small>${esc(c.name)}</small>`}</h3>
       ${endpoint(c, esc)}
     </div>
@@ -140,7 +142,7 @@ export function connectionCard(c, { btn, esc, ic }, inChat = false) {
           ? btn(tr("decline"), "tool-decline:" + c.name, "ghost tiny")
           : ""
     }
-      ${btn(c.connected ? tr("replace") : connect, "tool-connect:" + c.name, c.connected ? "tiny" : "primary tiny")}
+      ${linked && c.connected ? "" : btn(c.connected && !c.oauth2 ? tr("replace") : connect, "tool-connect:" + c.name, c.connected ? "tiny" : "primary tiny")}
     </div>
   </section>`;
 }
@@ -176,21 +178,25 @@ export async function editConnection(
     return;
   }
   const revoke = action === "tool-revoke";
-  const submit = revoke
-    ? t("撤销")
-    : c.connected
-      ? tr("replace")
-      : tr("connect", c.name);
+  const linked = !revoke && c.oauth2?.connection;
+  const start = !revoke && c.oauth2 && !linked;
+  let submit = c.connected ? tr("replace") : tr("connect", c.name);
+  if (revoke) submit = t("撤销");
+  else if (linked) submit = oauthText("approve");
+  else if (start) submit = oauthText("signIn");
   modal(
     tr(revoke ? "revoke" : "connect", c.name),
     `<form id="tool-credentials" class="pad list" autocomplete="off">
-      ${endpoint(c, esc)}
       <div><h3><bdi>${esc(c.title)}</bdi></h3><p class="sub"><bdi>${esc(c.description)}</bdi></p></div>
-      <p>${tr(revoke ? "effect" : "access")}</p>
+      ${endpoint(c, esc)}
+      ${start ? "" : `<p>${tr(revoke ? "effect" : "access")}</p>`}
+      ${oauthFields(c, revoke, esc)}
       ${
         revoke
           ? ""
-          : c.fields.map((f) => credentialField(f, esc)).join("") +
+          : (c.oauth2
+              ? ""
+              : c.fields.map((f) => credentialField(f, esc)).join("")) +
             `<small>${tr(c.persistent ? "persistent" : "temporary")}</small>`
       }
       <div role="alert" class="danger" hidden></div>
@@ -203,30 +209,48 @@ export async function editConnection(
   const button = form.querySelector("[type=submit]");
   const error = form.querySelector("[role=alert]");
   const inputs = [...form.querySelectorAll("input")];
+  if ((linked && !c.source_connected) || (start && !inputs.length)) {
+    button.hidden = true;
+    button.disabled = true;
+    return;
+  }
+  if (start) bindCopy(form);
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (button.disabled) return;
     button.disabled = true;
     error.hidden = true;
-    const data = revoke
-      ? { clear: true }
-      : {
-          fields: Object.fromEntries(
-            inputs.map((input, i) => [c.fields[i].header, input.value]),
-          ),
-        };
+    const data = { revision: c.revision };
+    if (revoke) data.clear = true;
+    else if (linked) data.approve = true;
+    else if (start) {
+      data.client_id = inputs[0].value;
+      data.client_secret = inputs[1]?.value || "";
+    } else {
+      data.fields = Object.fromEntries(
+        inputs.map((input, i) => [c.fields[i].header, input.value]),
+      );
+    }
     for (const input of inputs) {
       input.value = "";
       input.disabled = true;
     }
     try {
-      await api(route, { revision: c.revision, ...data });
+      const result = await api(start ? route + "/oauth/start" : route, data);
+      if (start) {
+        // Never navigate if the user cancelled while the server prepared the flow.
+        if (form.isConnected) {
+          visitProvider(c, result.authorization_url);
+          close();
+        }
+        return;
+      }
       if (form.isConnected) close();
       await refresh();
       toast(t("操作成功"));
     } catch {
       // Provider errors can reflect a credential. Show only a local message.
-      error.textContent = tr("failure");
+      error.textContent = start ? oauthText("error") : tr("failure");
       error.hidden = false;
       for (const input of inputs) input.disabled = false;
       button.disabled = false;

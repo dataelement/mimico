@@ -50,7 +50,7 @@ python -m mimico --profile mimico --port 3001 --extension integrations.connectio
 
 手动部署时，可在启动前执行 `export MIMICO_NETWORK=offline` 关闭此代理及主脑创建的 HTTPS 工具。Compose 用户请修改 [`.env` 设置](docker.zh-CN.md#联网范围)。宿主预先注册的工具和模型服务独立于此开关。短任务、Native 兼容模式与试玩不使用此代理。
 
-启用连接扩展后，主脑可用 `ext_create_http_tool` 声明公开的工具名称、用途、HTTPS 地址、方法和凭据字段。人从[授权卡片](first-steps.md#联网搜索与凭据)填写凭据。下一次唤醒时，主脑可通过 `ext_<名称>` 调用，程序通过工具原名调用。宿主每次重新校验公网地址，只连接选定的 IP，并验证原域名的 TLS 证书。工具不跟随重定向，不自动重试，最多接收 1 MiB JSON。
+启用连接扩展后，主脑可用 `ext_create_http_tool` 声明公开的工具名称、用途、HTTPS 地址、方法和凭据字段。人从[授权卡片](first-steps.md#联网搜索与凭据)填写凭据或完成 [OAuth 2.0 浏览器授权](docker.zh-CN.md#oauth-20)。下一次唤醒时，主脑可通过 `ext_<名称>` 调用，程序通过工具原名调用。宿主每次重新校验公网地址，只连接选定的 IP，并验证原域名的 TLS 证书。工具不跟随重定向，不自动重试，最多接收 1 MiB JSON。
 
 ## 程序调用工具
 
