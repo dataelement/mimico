@@ -16,6 +16,8 @@
 
 Mimico is an agent that explores recursive self-improvement (RSI). Give it a goal and the tools to get started. It can rewrite its plugins, build new tools, create other agents, and decide when to wake up next. It can even build a dashboard so you can judge for yourself whether its changes helped.
 
+[How we design Mimico](docs/design.md)
+
 ## Quick start
 
 New instances run the lead agent and internal agents on the `sdk-minimal` profile of [DeepSeek Harness (DSH)](docs/dsh.md). Existing data directories keep their original runtime.

@@ -16,6 +16,8 @@
 
 Mimico est un agent qui explore l’auto-amélioration récursive (RSI, pour *recursive self-improvement*). Il peut réécrire ses plugins, concevoir des outils, programmer son prochain réveil, créer d’autres agents et vous présenter ses résultats dans des applications qu’il développe lui-même. Pour savoir si une modification l’aide à mieux accomplir sa tâche, il faut en observer les effets sur le terrain.
 
+[Principes de conception de Mimico (en anglais)](docs/design.md) · [Version en chinois simplifié](docs/design.zh-CN.md)
+
 ## Démarrage rapide
 
 Sur une nouvelle instance, l’agent principal et les agents internes utilisent par défaut le profil `sdk-minimal` de [DeepSeek Harness (DSH)](docs/dsh.md). Utilisez un compte dédié sur une machine où Docker est installé localement. Si vous réutilisez un répertoire de données existant, Mimico conserve le moteur d’exécution d’origine.
