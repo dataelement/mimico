@@ -116,6 +116,7 @@ def create(home=None, model=None, *, extensions=(), profile=None):
             time=now,
             start_page=getattr(app.state, "start_page", None),
             connections=getattr(app.state, "connections", False),
+            tool_connections=getattr(app.state, "tool_connections", list)(),
             contact=latest("contact", now),
             expression=latest("expression", now),
             model=getattr(engine.model, "model", None),
@@ -139,6 +140,7 @@ def create(home=None, model=None, *, extensions=(), profile=None):
             environment=[
                 {k: v[k] for k in ("name", "description")}
                 for v in engine.assets.external.values()
+                if not v.get("internal")
             ],
             relay=engine.relay.snapshot(),
             examples=[

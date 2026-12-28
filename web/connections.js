@@ -16,14 +16,55 @@ const strings = {
     "Choisissez un service",
   ],
   model: ["Model", "模型", "モデル", "Modelo", "Modèle"],
-  base: ["Base URL", "服务地址（Base URL）", "ベース URL", "URL base", "URL de base"],
-  modelId: ["Model ID", "模型 ID", "モデル ID", "ID del modelo", "ID du modèle"],
-  modelKey: [
-    "API key (required each time you save)",
-    "API 密钥（每次保存时重新输入）",
-    "API キー（保存するたびに入力）",
-    "Clave de API (obligatoria cada vez que guardes)",
-    "Clé API (à saisir à chaque enregistrement)",
+  base: [
+    "Base URL",
+    "服务地址（Base URL）",
+    "ベース URL",
+    "URL base",
+    "URL de base",
+  ],
+  modelId: [
+    "Model ID",
+    "模型 ID",
+    "モデル ID",
+    "ID del modelo",
+    "ID du modèle",
+  ],
+  modelKey: ["API key", "API 密钥", "API キー", "Clave de API", "Clé API"],
+  keepKey: [
+    "API key (leave blank to keep it)",
+    "API 密钥（留空保留原密钥）",
+    "API キー（空欄で現在のキーを保持）",
+    "Clave de API (deja en blanco para conservarla)",
+    "Clé API (laisser vide pour la conserver)",
+  ],
+  limits: [
+    "Advanced model settings",
+    "模型高级设置",
+    "モデルの詳細設定",
+    "Ajustes avanzados del modelo",
+    "Paramètres avancés du modèle",
+  ],
+  context: [
+    "Context window (tokens)",
+    "上下文窗口（token）",
+    "コンテキスト長（トークン）",
+    "Ventana de contexto (tokens)",
+    "Fenêtre de contexte (tokens)",
+  ],
+  output: [
+    "Maximum output per reply (tokens)",
+    "单次最大输出（token）",
+    "1 回の最大出力（トークン）",
+    "Salida máxima por respuesta (tokens)",
+    "Sortie maximale par réponse (tokens)",
+  ],
+  limitsHint: [
+    "Use the provider’s limits. The window includes input and output. Reserve at most half for the reply. Changes apply on the next wake.",
+    "请按服务商实际支持的上限填写。窗口包含输入和输出，单次输出最多占一半。下次唤醒时生效。",
+    "提供元の上限に合わせてください。入力と出力を合わせた長さの半分までを出力に割り当てられます。次回の起動時に反映されます。",
+    "Usa los límites del proveedor. La ventana incluye entrada y salida. Reserva como máximo la mitad para la respuesta. Se aplica en la próxima activación.",
+    "Respectez les limites du fournisseur. La fenêtre inclut l’entrée et la sortie. Réservez au plus la moitié à la réponse. Effet au prochain réveil.",
   ],
   trust: [
     "Only use an OpenAI-compatible provider you trust with your API key and conversation.",
@@ -242,6 +283,12 @@ export async function openConnections(
     <fieldset hidden disabled>
       <label>${tr("base")}<input name="base" type="url" placeholder="https://api.example.com/v1" required maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <label>${tr("modelId")}<input name="model" type="text" required maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <details class="model-limits" hidden>
+        <summary>${tr("limits")}</summary>
+        <small id="limits-hint">${tr("limitsHint")}</small>
+        <label>${tr("context")}<input name="context_window" type="number" inputmode="numeric" min="8192" max="2000000" required disabled aria-describedby="limits-hint"></label>
+        <label>${tr("output")}<input name="max_tokens" type="number" inputmode="numeric" min="1" required disabled aria-describedby="limits-hint"></label>
+      </details>
     </fieldset>
     <small class="service-notice"></small><section class="credentials" hidden></section>
     <label class="single" hidden><span></span><input type="password" aria-describedby="credential-notice" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192"></label>
@@ -255,6 +302,9 @@ export async function openConnections(
     modelFields = el("fieldset"),
     base = el("input[name=base]"),
     model = el("input[name=model]"),
+    limits = el(".model-limits"),
+    windowSize = el("input[name=context_window]"),
+    output = el("input[name=max_tokens]"),
     input = el(".single input"),
     save = el(".apply"),
     clear = el(".remove"),
@@ -333,6 +383,31 @@ export async function openConnections(
       ),
     );
   let removal;
+  let limitsEdited;
+  function syncModel() {
+    const same =
+      base.value.trim().replace(/\/+$/, "") === data.model.base &&
+      model.value.trim() === data.model.id;
+    input.required = !(same && data.connected && !limits.hidden);
+    el(".single span").textContent = tr(
+      input.required ? "modelKey" : "keepKey",
+    );
+    if (limits.hidden || limitsEdited) return;
+    const initial = same ? data.model : data.model_defaults;
+    windowSize.value = initial.context_window;
+    output.value = initial.max_tokens;
+    output.max = Math.floor(windowSize.valueAsNumber / 2);
+  }
+  for (const field of [windowSize, output]) {
+    field.oninvalid = () => {
+      limits.open = true;
+    };
+    field.oninput = () => {
+      limitsEdited = true;
+      output.max = Math.floor(windowSize.valueAsNumber / 2);
+      error.textContent = "";
+    };
+  }
   function change() {
     const item = choices.find((c) => c.id === select.value);
     const isModel = item?.id === "model";
@@ -341,7 +416,12 @@ export async function openConnections(
     modelFields.disabled = modelFields.hidden = !isModel;
     base.value = isModel ? data.model.base : "";
     model.value = isModel ? data.model.id : "";
-    el(".single span").textContent = tr(isModel ? "modelKey" : "key");
+    limitsEdited = limits.open = false;
+    limits.hidden =
+      windowSize.disabled =
+      output.disabled =
+        !isModel || !data.model_defaults;
+    el(".single span").textContent = tr("key");
     credentials.replaceChildren();
     credentials.hidden = !item?.fields;
     el(".service-notice").textContent =
@@ -360,6 +440,7 @@ export async function openConnections(
       : item?.host || (item?.search && !item.requires_key ? tr("none") : "");
     input.required = !!item?.requires_key;
     el(".single").hidden = !input.required;
+    if (isModel) syncModel();
     el(".terms").hidden = !item?.search;
     el(".terms a").hidden = item?.id !== "mwmbl";
     const controls = connectionControls(language, data.persistent, item);
@@ -383,6 +464,7 @@ export async function openConnections(
         field.value = "";
         error.textContent = tr("wrongField");
       }
+      syncModel();
     };
   change();
   async function apply(remove) {
@@ -395,7 +477,7 @@ export async function openConnections(
         fields.map((field) => [field.dataset.field, field.value.trim()]),
       );
     else {
-      body.key = input.required ? input.value.trim() : "";
+      body.key = el(".single").hidden ? "" : input.value.trim();
       if (input.required && !body.key) {
         input.value = "";
         input.reportValidity();
@@ -404,6 +486,10 @@ export async function openConnections(
       if (body.provider === "model") {
         body.base = base.value.trim();
         body.model = model.value.trim();
+        if (!limits.hidden && (limitsEdited || !body.key)) {
+          body.context_window = windowSize.valueAsNumber;
+          body.max_tokens = output.valueAsNumber;
+        }
         if (
           [body.base, body.model].some(
             (text) =>

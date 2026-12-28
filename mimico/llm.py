@@ -5,6 +5,18 @@ from urllib.parse import urlsplit
 
 import httpx
 
+DEFAULT_CONTEXT_WINDOW = 128_000
+DEFAULT_MAX_TOKENS = 4_096
+
+
+def model_limits(context_window=DEFAULT_CONTEXT_WINDOW, max_tokens=DEFAULT_MAX_TOKENS):
+    """Total model capacity and the output allowance within that capacity."""
+    if type(context_window) is not int or not 8_192 <= context_window <= 2_000_000:
+        raise ValueError("Context window must be 8192 to 2000000 tokens")
+    if type(max_tokens) is not int or not 1 <= max_tokens <= context_window // 2:
+        raise ValueError("Output must be positive and at most half the context window")
+    return {"context_window": context_window, "max_tokens": max_tokens}
+
 
 class ChatModel:
     def __init__(
@@ -14,7 +26,8 @@ class ChatModel:
         api_key=None,
         base_url=None,
         timeout=180,
-        max_tokens=40000,
+        context_window=DEFAULT_CONTEXT_WINDOW,
+        max_tokens=DEFAULT_MAX_TOKENS,
         options=None,
         transport=None,
         trust_env=False,
@@ -52,6 +65,8 @@ class ChatModel:
         self.options = dict(options or {})
         if self.options.keys() & {"model", "tools", "messages", "max_tokens", "stream"}:
             raise ValueError("Reserved request options")
+        model_limits(context_window, max_tokens)
+        self.context_window = context_window
         self.max_tokens = max_tokens
         self.last_usage = None
 

@@ -15,8 +15,14 @@ from plugins.revisions.activate import NetworkIsolationError, open_harness  # no
 from profiles.mimico.tunnel import worker_proxy  # noqa: E402
 
 
+def encode(packet):
+    return json.dumps(
+        packet, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+    )
+
+
 def exchange(packet):
-    print(json.dumps(packet), flush=True)
+    print(encode(packet), flush=True)
     return json.loads(sys.stdin.readline())
 
 
@@ -36,7 +42,7 @@ def stream(message, usage):
         }
         if reason and usage:
             data["usage"] = usage
-        yield "data: " + json.dumps(data) + "\n\n"
+        yield "data: " + encode(data) + "\n\n"
     yield "data: [DONE]\n\n"
 
 
@@ -47,10 +53,16 @@ class Gateway(BaseHTTPRequestHandler):
     def do_POST(self):
         if not getattr(self.server, "ready", False):
             return self.send_error(503)
+        model = self.path == "/v1/chat/completions"
         limit = 256 * 1024 if self.path == "/program" else 2_000_000
+        if model:
+            limit = self.server.frame_bytes
         try:
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size <= limit:
+                if model and size > limit:
+                    self.server.ready = False
+                    print(encode({"transport_error": "model_too_large"}), flush=True)
                 return self.send_error(413)
             raw = self.rfile.read(size)
             if len(raw) != size:
@@ -61,10 +73,15 @@ class Gateway(BaseHTTPRequestHandler):
         except (ValueError, RecursionError):
             return self.send_error(400)
         mime = "application/json"
-        if self.path == "/v1/chat/completions":
+        if model:
             reply = exchange({"request": data})
             if "status" in reply:
-                body = json.dumps({"error": {"message": f"HTTP {reply['status']}"}})
+                reason = (
+                    "context_window_exceeded"
+                    if reply.get("context_overflow")
+                    else f"HTTP {reply['status']}"
+                )
+                body = encode({"error": {"message": reason}})
             else:
                 mime = "text/event-stream"
                 body = "".join(stream(reply["message"], reply["usage"]))
@@ -79,6 +96,10 @@ class Gateway(BaseHTTPRequestHandler):
         else:
             return self.send_error(404)
         encoded = body.encode("utf-8")
+        if model and len(encoded) > limit:
+            self.server.ready = False
+            print(encode({"transport_error": "model_too_large"}), flush=True)
+            return self.send_error(413)
         self.send_response(reply.get("status", 200))
         self.send_header("Content-Type", mime)
         if "retry_after" in reply:
@@ -88,16 +109,38 @@ class Gateway(BaseHTTPRequestHandler):
         self.wfile.write(encoded)
 
 
+def finish(result):
+    # SDK errors may contain provider text. Surface only recognized codes.
+    packet = {"finish": result.finish_reason, "text": result.final_response}
+    if result.finish_reason not in (None, "completed"):
+        for event in reversed(result.events):
+            if event.get("type") == "turn/end":
+                reason = event["data"].get("reason")
+                if (
+                    isinstance(reason, dict)
+                    and (reason.get("error") or {}).get("code")
+                    == "CONTEXT_WINDOW_EXCEEDED"
+                ):
+                    packet["error_code"] = "CONTEXT_WINDOW_EXCEEDED"
+                break
+    return packet
+
+
 def main():
     # Bound the lifetime even when the invoking process disappears.
     watchdog = threading.Timer(900, lambda: os._exit(124))
     watchdog.daemon = True
     watchdog.start()
     packet = json.loads(sys.stdin.readline())
+    limits = packet["model_limits"]
     os.environ.update(
         DSH_HOME="/tmp/dsh",
         MIMICO_PLACEHOLDER="local-only",
         MIMICO_TOOL_FILE="/tmp/console.json",
+        MIMICO_CONTEXT_WINDOW=str(limits["context_window"]),
+        MIMICO_MAX_TOKENS=str(limits["max_tokens"]),
+        MIMICO_HEADROOM=str(limits["headroom"]),
+        MIMICO_COMPACT_AT=str(limits["threshold"]),
     )
     Path(os.environ["MIMICO_TOOL_FILE"]).write_text(json.dumps(packet["tools"]))
     patches = (
@@ -123,6 +166,7 @@ def main():
         worker_proxy(packet.get("public_web", False)),
     ):
         os.environ["MIMICO_GATEWAY"] = f"http://127.0.0.1:{server.server_port}/v1"
+        server.frame_bytes = limits["frame_bytes"]
         threading.Thread(target=server.serve_forever, daemon=True).start()
         with open_harness(sdk, home=Path("/state")) as harness:
             session = (
@@ -135,10 +179,7 @@ def main():
                 result = session.run(packet["text"])
             finally:
                 server.ready = False
-    print(
-        json.dumps({"finish": result.finish_reason, "text": result.final_response}),
-        flush=True,
-    )
+    print(encode(finish(result)), flush=True)
 
 
 if __name__ == "__main__":

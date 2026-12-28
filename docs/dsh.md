@@ -36,11 +36,21 @@ python -m mimico --profile mimico --port 3001 --extension integrations.connectio
 
 [默认补丁](../profiles/mimico/cordis.patch.yml) 接入控制台已有的多目标队列。另提供独立的 [DSH 单目标补丁](../profiles/mimico/goal.patch.yml)，供直接使用 SDK 的开发者在单目标场景中启用官方 goal、tool-goal 和 goal-round-driver 插件。默认控制台未启用这套单目标驱动。
 
+## 上下文预算
+
+在「连接服务 → 模型 → 模型高级设置」填写总窗口和最大输出，下一次唤醒生效。总窗口默认 128,000 tokens，可配置 8,192 至 2,000,000。单次输出默认 4,096，最多占窗口的一半。请按服务商实际限制填写。手动部署可用 `MIMICO_CONTEXT_WINDOW` 和 `MIMICO_MAX_TOKENS` 设置宿主默认值。
+
+`live_context({})` 区分服务商上次报告的输入量（含缓存）与 DSH 对当前上下文的估算。主脑可以主动整理历史。DSH 在窗口的 80% 和「总窗口减去最大输出与预留空间」中取较小值作为自动压缩阈值。预留空间取窗口的八分之一，最多 8,192 tokens。默认阈值为 102,400 tokens。摘要会损失细节，原始事件仍会保留。
+
+模型请求和响应序列化为 UTF-8 JSON。每条消息的内存保护上限按窗口每 token 12 字节计算，下限 4 MiB，上限 32 MiB。字节数与 token 数没有固定换算关系。非模型工具请求仍受独立限制。详见[运行时测试](../tests/test_context_runtime.py)。
+
 ## 公网访问
 
 主脑和内部智能体在 DSH 的 Bash 中默认可以访问公网 HTTPS。支持 `HTTPS_PROXY` 或 `https_proxy` 的客户端（如 Python 的 `urllib.request`）可通过容器回环代理建立 HTTP CONNECT 隧道。宿主在每次模型成功响应后开放代理，下一次请求模型时暂停。每条隧道只连接通过校验的公网 IP 的 443 端口，限时 120 秒，双向合计最多传输 32 MiB。工作区插件与本次会话共享联网权限。程序可以向外发送可读数据，代理不会附加宿主凭据。
 
-手动部署时，可在启动前执行 `export MIMICO_NETWORK=offline` 关闭此代理。Compose 用户请修改 [`.env` 设置](docker.zh-CN.md#联网范围)。已授权的工具和模型服务独立于此开关。短任务、Native 兼容模式与试玩不使用此代理。
+手动部署时，可在启动前执行 `export MIMICO_NETWORK=offline` 关闭此代理及主脑创建的 HTTPS 工具。Compose 用户请修改 [`.env` 设置](docker.zh-CN.md#联网范围)。宿主预先注册的工具和模型服务独立于此开关。短任务、Native 兼容模式与试玩不使用此代理。
+
+启用连接扩展后，主脑可用 `ext_create_http_tool` 声明公开的工具名称、用途、HTTPS 地址、方法和凭据字段。人从[授权卡片](first-steps.md#联网搜索与凭据)填写凭据。下一次唤醒时，主脑可通过 `ext_<名称>` 调用，程序通过工具原名调用。宿主每次重新校验公网地址，只连接选定的 IP，并验证原域名的 TLS 证书。工具不跟随重定向，不自动重试，最多接收 1 MiB JSON。
 
 ## 程序调用工具
 

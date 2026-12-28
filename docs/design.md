@@ -16,7 +16,7 @@ Users provide goals and tools without a separate environment setup step. A tool 
 
 The lead agent can [write programs that combine authorized tools](program-tools.md) to carry out its plans. Creating, combining, or sharing tools grants no additional permissions. The host isolates code, holds credentials, and checks each registered tool call.
 
-DSH agents can use [public HTTPS](docker.md#network-access) by default to reach new services without a preconfigured tool. The host checks destinations and keeps credentials separate. Programs can send data they can read. Operators can disable this access with `MIMICO_NETWORK=offline`. Host-managed OAuth and token renewal remain planned.
+DSH agents can use [public HTTPS](docker.md#network-access) by default. Programs can send data they can read. For an authenticated operation the lead agent [defines a tool](../integrations/http_tools.py). The owner reviews the method and destination and enters credentials in a dedicated form. Only the host attaches those credentials to calls. Revocation blocks future calls. Offline mode disables both the public proxy and these agent-defined HTTPS tools. Host-managed OAuth and token renewal remain planned.
 
 ## Human feedback guides the next action
 
@@ -26,7 +26,7 @@ People can give feedback through dashboards, activity records, or chat without c
 
 ## Long-term goals allow intermittent execution
 
-The lead agent can wait for a scheduled wake-up, an external result, or a message. Sending a reply does not complete a goal. The agent edits its working context through [Live Context](../plugins/live-context/README.md). The host preserves goals, events, and action records separately.
+The lead agent can wait for a scheduled wake-up, an external result, or a message. Sending a reply does not complete a goal. [Live Context](../plugins/live-context/README.md) reports usage and limits so the agent can decide what to retain. DSH compacts the context automatically as it approaches the configured input budget. The host preserves goals, events, and action records separately.
 
 Use an always-on server for continuous work and local machines for short trials. [Docker Compose](docker.md) persists working state and the master key in separate volumes. Connections are restored before scheduling resumes. Pending model requests with a checkpoint can resume. Check the outcome of uncertain external actions before retrying.
 
@@ -46,3 +46,5 @@ To assess autonomy, record what people supplied in advance, where they intervene
 | v2 | Prefer servers for ongoing goals so a local shutdown does not interrupt scheduled work. |
 | v3 | [Compose and encrypted credential storage](docker.md) now restore connections across container replacement. Manual installations retain a memory-only option. |
 | v4 | To let agents explore new services, [DSH sessions](dsh.md) now get public HTTPS access by default, including on upgrade. Use `offline` to keep the previous restriction. |
+| v5 | [Model settings](../tests/test_context_runtime.py) replace the fixed 65,536-token window. Live Context and DSH share one budget so manual edits and automatic compaction use the same limits. Existing connections without limits default to 128,000 tokens and 4,096 output tokens. |
+| v6 | [Tool authorization](../tests/test_http_tools.py) separates defining an operation from granting it access. Owners can connect a key or token in chat without editing the deployment. Existing host connections keep their permissions. |

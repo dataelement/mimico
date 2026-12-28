@@ -167,13 +167,18 @@ body[data-page="home"] .hero:after {
   box-shadow: 0 0 30px #caff6418;
 }
 #island-chat {
+  --floor: clamp(16px, 3dvh, 36px);
+  --ceiling: clamp(82px, 10dvh, 102px);
   position: absolute;
-  bottom: max(22px, 5dvh);
+  bottom: calc(var(--keyboard-inset, 0px) + var(--floor));
   left: 50%;
   transform: translateX(-50%);
-  width: min(92vw, 520px);
-  max-height: calc(100dvh - 116px);
-  padding: 16px;
+  width: min(94vw, clamp(700px, 56vw, 880px));
+  height: min(
+    880px,
+    calc(var(--visible-height, 100dvh) - var(--floor) - var(--ceiling))
+  );
+  padding: 20px;
   background: linear-gradient(145deg, #241c39f2, #120f22ef);
   backdrop-filter: blur(24px);
   border: 1px solid #9785c159;
@@ -219,15 +224,26 @@ body[data-page="home"] .hero:after {
 #transcript {
   overscroll-behavior: contain;
   overflow-y: auto;
-  max-height: min(38dvh, 394px);
-  min-height: min(72px, 13dvh);
-  gap: 12px;
+  align-content: start;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 16px;
   scrollbar-width: thin;
   scrollbar-color: #51416a transparent;
-  padding: 0 5px 0 0;
+  padding: 0 6px 0 0;
+}
+#island-chat .goal-ideas {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: center;
+  align-content: safe center;
+}
+#transcript:has(> .empty) {
+  align-content: safe center;
 }
 #transcript .bubble {
-  padding: 10px 14px;
+  padding: 12px 16px;
   max-width: 84%;
 }
 #transcript .bubble.system {
@@ -387,11 +403,19 @@ body[data-page="home"] .hero:after {
     bottom: 10dvh;
   }
   #island-chat {
+    --floor: max(env(safe-area-inset-bottom), 10px);
+    --ceiling: 74px;
     padding: 12px;
-    bottom: max(env(safe-area-inset-bottom), 12px);
     gap: 9px;
     width: 95vw;
-    max-height: calc(100dvh - 90px);
+  }
+  #transcript {
+    padding-right: 2px;
+    gap: 12px;
+  }
+  #transcript .bubble {
+    padding: 10px 13px;
+    max-width: 87%;
   }
   .composer-modes button {
     font-size: 12px;
@@ -419,10 +443,6 @@ body[data-page="home"] .hero:after {
 @media (max-height: 540px) {
   body[data-page="home"] #bar {
     padding-block: 10px;
-  }
-  #island-chat {
-    max-height: 97dvh;
-    bottom: 1dvh;
   }
   #talk-open {
     bottom: 4dvh;
@@ -480,6 +500,21 @@ body[data-page="board"] #view:has(#dashboard) {
 #island-chat .goal-ideas[hidden],
 #island-chat #transcript[hidden] {
   display: none;
+}
+#island-chat.compact {
+  --floor: 6px;
+  --ceiling: 6px;
+  gap: 7px;
+  padding: 9px 12px;
+}
+#island-chat.compact #intention {
+  padding: 8px;
+}
+#island-chat.compact #intention textarea {
+  height: 36px;
+}
+body:has(#island-chat.compact:not([hidden])) #bar {
+  visibility: hidden;
 }
 @media (max-width: 400px) {
   #island-chat .actions {

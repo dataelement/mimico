@@ -10,7 +10,7 @@ import threading
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
-from http.client import HTTPConnection, HTTPException
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -43,6 +43,12 @@ _INTERNAL = (
 )
 
 
+def public_hostname(host):
+    return bool(
+        len(host) <= 253 and _HOST.fullmatch(host) and not host.endswith(_INTERNAL)
+    )
+
+
 def _addresses(host):
     if host.startswith("["):
         addresses = [ipaddress.IPv6Address(host[1:-1])]
@@ -51,7 +57,7 @@ def _addresses(host):
             addresses = [ipaddress.IPv4Address(host)]
         except ValueError:
             host = host.lower().removesuffix(".")
-            if len(host) > 253 or not _HOST.fullmatch(host) or host.endswith(_INTERNAL):
+            if not public_hostname(host):
                 raise ValueError from None
             # An absolute name avoids the host's private DNS search suffixes.
             records = socket.getaddrinfo(host + ".", 443, type=socket.SOCK_STREAM)
@@ -121,6 +127,18 @@ def _connect(addresses):
         except OSError:
             sock.close()
     raise OSError
+
+
+class PublicHTTPSConnection(HTTPSConnection):
+    """Use the same public address checks for credentialed host requests."""
+
+    def connect(self):
+        raw = _connect(_addresses(self.host))
+        try:
+            raw.settimeout(self.timeout)
+            self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+        finally:
+            raw.close()  # wrap_socket takes ownership on success
 
 
 def _read_host(client):

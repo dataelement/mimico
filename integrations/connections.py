@@ -10,7 +10,8 @@ from fastapi import HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from mimico.assets import valid
-from mimico.llm import ChatModel
+from mimico.llm import ChatModel, model_limits
+from mimico.providers import configured_limits
 
 from .vault import Vault
 
@@ -104,14 +105,17 @@ def register(app):
             raise HTTPException(503, "Could not save owner connections") from None
 
     # A provider already supplied by the host remains under host control.
-    defaults = None
+    defaults = default_limits = None
     if engine.model is None:
         defaults = _model_target(
             os.getenv("OPENAI_BASE_URL", ""),
             os.getenv("MIMICO_MODEL", ""),
             allow_http=True,
         )
+        default_limits = configured_limits()
+        defaults.update(default_limits)
     target = defaults
+    owner_model = None
     tools = {
         name: urlsplit(spec["url"]).hostname
         for name, spec in assets.external.items()
@@ -128,6 +132,7 @@ def register(app):
         return {
             "persistent": vault.persistent,
             "model": target,
+            "model_defaults": default_limits,
             "services": [
                 {**public, "active": bool(connected())}
                 for public, _, connected in getattr(app.state, "services", {}).values()
@@ -175,7 +180,12 @@ def register(app):
             raise invalid
         fields = data.keys() - {"provider", "key", "clear"}
         if provider == "model":
-            if fields and (clear or fields != {"base", "model"}):
+            if fields and (
+                clear
+                or not {"base", "model"}
+                <= fields
+                <= {"base", "model", "context_window", "max_tokens"}
+            ):
                 raise invalid
             return await run_in_threadpool(set_model, data, key, clear, invalid)
         if fields:
@@ -185,17 +195,17 @@ def register(app):
         return await run_in_threadpool(apply, provider, key, clear, invalid)
 
     def set_model(data, key, clear, invalid):
-        nonlocal target
+        nonlocal target, owner_model
         with lock:
             if target is None:
                 raise invalid
             if clear:
                 persist("model", None)
-                engine.model = None
+                engine.model = owner_model = None
                 return {"ok": True}
             # Older clients send only a key for the original host defaults.
             # Never apply that key to a destination chosen in another tab.
-            if not key or ("base" not in data and target != defaults):
+            if "base" not in data and (not key or target != defaults):
                 raise invalid
             base = data.get("base", defaults["base"])
             try:
@@ -203,6 +213,26 @@ def register(app):
                     base,
                     data.get("model", defaults["id"]),
                     allow_http=base == defaults["base"],
+                )
+                same = new["id"] == target["id"] and new["base"] == target["base"]
+                if not key:
+                    # A budget-only edit can reuse the currently bound key.
+                    # Never transfer it to a different endpoint or model.
+                    current = engine.model
+                    if (
+                        not same
+                        or current is None
+                        or current is not owner_model
+                        or current.base != new["base"]
+                        or current.model != new["id"]
+                        or not (data.keys() & {"context_window", "max_tokens"})
+                    ):
+                        raise ValueError
+                    key = current.key
+                prior = target if same else defaults
+                limits = model_limits(
+                    data.get("context_window", prior["context_window"]),
+                    data.get("max_tokens", prior["max_tokens"]),
                 )
                 if (
                     not new["id"]
@@ -214,15 +244,17 @@ def register(app):
                     new["id"],
                     api_key=key,
                     base_url=new["base"],
-                    max_tokens=4096,
+                    **limits,
                     options={"parallel_tool_calls": False},
                     trust_env=os.getenv("MIMICO_MODEL_TRUST_ENV") == "1",
                 )
             except (ValueError, httpx.InvalidURL):
                 raise invalid from None
-            persist("model", {"base": new["base"], "model": new["id"], "key": key})
-            engine.model = model
-            target = new
+            persist(
+                "model", {"base": new["base"], "model": new["id"], "key": key, **limits}
+            )
+            engine.model = owner_model = model
+            target = {**new, **limits}
             return {"ok": True}
 
     def set_fields(provider, values, invalid):
@@ -337,3 +369,8 @@ def register(app):
 
     if vault.persistent:
         app.state.after_extensions.append(restore)
+
+    if engine.dsh_root and engine.public_web:
+        from .http_tools import register as register_http_tools
+
+        register_http_tools(app, vault, lock)

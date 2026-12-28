@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import httpx
 
 from . import container_runtime, egress, harness, protocol
+from .llm import DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TOKENS, model_limits
 from .programs import MAX_REQUESTS
 from .receipts import tool_json
 from .store import ROOT, dump
@@ -124,6 +125,19 @@ def _request(client, data):
     except httpx.HTTPStatusError as exc:
         res = exc.response
         reply = {"status": res.status_code}
+        if res.status_code in (400, 413, 422):
+            # Give DSH an opportunity to compact a rejected prompt. Do not
+            # forward provider messages, which can include private content.
+            try:
+                code = res.json()["error"]["code"]
+            except (ValueError, KeyError, TypeError, RecursionError):
+                code = None
+            if code in (
+                "context_length_exceeded",
+                "context_window_exceeded",
+                "prompt_too_long",
+            ):
+                reply["context_overflow"] = True
         delay = res.headers.get("retry-after", "").strip()
         if delay.isascii() and delay.isdigit() and len(delay) <= 2 and int(delay) <= 60:
             reply["retry_after"] = int(delay)
@@ -156,8 +170,29 @@ def _defer(store, aid, checkpoint, status):
             store.log(aid, "retry", f"DSH · HTTP {status}", {"due": due}, db)
 
 
+def _limits(model):
+    limits = model_limits(
+        getattr(model, "context_window", DEFAULT_CONTEXT_WINDOW),
+        getattr(model, "max_tokens", DEFAULT_MAX_TOKENS),
+    )
+    window = limits["context_window"]
+    # DSH's stock 65536-token headroom can exhaust a smaller window
+    # before the pre-step compactor has a chance to run.
+    headroom = min(8192, window // 8)
+    return {
+        **limits,
+        "headroom": headroom,
+        "threshold": min(window * 4 // 5, window - limits["max_tokens"] - headroom),
+        "frame_bytes": min(32 << 20, max(4 << 20, window * 12)),
+    }
+
+
 def _exchange(engine, agent, events, base, proc, web_ready=None):
     aid = agent["id"]
+    # A connection change applies on the next wake, including all SDK caps.
+    model = copy.copy(engine.model)
+    limits = _limits(model)
+    frame_bytes = limits["frame_bytes"]
     checkpoint = json.loads(agent["checkpoint"] or "{}")
     tools = schema(engine, aid)
     goals = (
@@ -170,6 +205,7 @@ def _exchange(engine, agent, events, base, proc, web_ready=None):
         "session": aid,
         "resume": checkpoint.get("session") == aid,
         "public_web": web_ready is not None,
+        "model_limits": limits,
         "text": dump(
             {
                 "bash_network": (
@@ -187,7 +223,6 @@ def _exchange(engine, agent, events, base, proc, web_ready=None):
         ),
         "tools": [i["function"] for i in tools],
     }
-    model = copy.copy(engine.model)
     calls = attempts = actions = 0
     context = SimpleNamespace(path=base, program=None)
     last_error = None
@@ -197,16 +232,38 @@ def _exchange(engine, agent, events, base, proc, web_ready=None):
     # Program owns a separate wake-scoped budget, including nested calls.
     # Bound all pipe traffic as well, including rejected requests.
     for _ in range(32 * engine.limit + MAX_REQUESTS):
-        proc.stdin.write(dump(packet).encode() + b"\n")
+        raw = (
+            json.dumps(
+                packet, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+            ).encode()
+            + b"\n"
+        )
+        if len(raw) > frame_bytes:
+            raise RuntimeError(
+                f"DSH model input or response exceeds {frame_bytes} bytes"
+            )
+        if len(raw) > harness._LIMIT and not (
+            "session" in packet or "message" in packet
+        ):
+            raise RuntimeError("DSH tool response exceeded its size limit")
+        proc.stdin.write(raw)
         proc.stdin.flush()
-        line = proc.stdout.readline(harness._LIMIT + 1)
+        line = proc.stdout.readline(frame_bytes + 1)
         if not line:
             if not accepted:
                 raise RuntimeError("DSH worker exited before the first model request")
             raise RuntimeError("DSH worker stopped during the session")
-        if len(line) > harness._LIMIT:
-            raise RuntimeError("DSH worker exceeded its output limit")
+        if len(line) > frame_bytes:
+            raise RuntimeError(
+                f"DSH model request or response exceeds {frame_bytes} bytes"
+            )
         event = json.loads(line)
+        if (
+            len(line) > harness._LIMIT
+            and "request" not in event
+            and "finish" not in event
+        ):
+            raise RuntimeError("DSH tool request exceeded its size limit")
         if engine.exiting or engine.s.agent(aid)["status"] != "running":
             return None
         if not accepted and event.get("startup_error") == "network_isolation":
@@ -214,8 +271,19 @@ def _exchange(engine, agent, events, base, proc, web_ready=None):
                 "DSH network isolation check failed before the first model request. "
                 "Check Docker worker interfaces and --network=none (docs/docker.md)."
             )
+        if event.get("transport_error") == "model_too_large":
+            raise RuntimeError(
+                f"DSH model request or response exceeds {frame_bytes} bytes"
+            )
         if "finish" in event:
             if event["finish"] not in (None, "completed"):
+                if event.get("error_code") == "CONTEXT_WINDOW_EXCEEDED":
+                    raise RuntimeError(
+                        "DSH context window exceeded (CONTEXT_WINDOW_EXCEEDED). "
+                        f"Window {limits['context_window']}, max output {limits['max_tokens']}, "
+                        f"compaction threshold {limits['threshold']} tokens. "
+                        "Check model limits and existing actions before resuming."
+                    )
                 if last_error in _TRANSIENT:
                     _defer(engine.s, aid, checkpoint, last_error)
                     return None

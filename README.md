@@ -27,7 +27,7 @@ You pick the destination. Mimico finds a way across. Give this AI agent a goal a
 
 Use **Docker Compose** on a trusted host with Docker Engine 26+ and a recent Compose V2. The console needs access to the Docker socket. For continuous operation, use an always-on server. For local trials on macOS or Windows, use Docker Desktop with Linux containers. Only Linux x86-64 has been tested.
 
-**DSH programs can send data to public HTTPS sites by default**, including after an upgrade. To disable [this access](docs/docker.md#network-access), set `MIMICO_NETWORK=offline` in `.env` before starting Compose. The model and authorized tools remain available.
+**DSH programs can send data to public HTTPS sites by default**, including after an upgrade. To disable [this access](docs/docker.md#network-access), set `MIMICO_NETWORK=offline` in `.env` before starting Compose. The model and host-configured tools remain available. Agent-created HTTPS tools require public mode.
 
 Run this from the repository root.
 
@@ -94,13 +94,14 @@ python -m mimico --extension integrations.welcome \
 [First steps](docs/first-steps.md) lets you choose a language before connecting a model. You can skip the walkthrough. The name-guessing game runs in an isolated instance. Afterwards, pick a goal card and edit the draft before submitting it. The cards cover e-commerce advertising, model optimization, industry monitoring, open source project maintenance, paper trading in US stocks, and growing an X account. Selecting a card only fills in the goal editor.
 
 - Open **Settings → Connections** or click the key in chat to enter the model URL, model ID, API key, or credentials for search and tools. The dialog shows how keys are stored and lets you remove them. Mimico tests the connection on first use. Keep secrets out of goals and chat.
+- For an API that needs a key or access token, the lead agent can create a tool. Review its method and URL on the chat card, then enter the credential in the separate form. You can replace or revoke access in **Tools**. Connecting allows repeated calls to that endpoint.
 - `web_search` supports Mwmbl without a key, self-hosted SearXNG, and Brave Search or Tavily with your own API key. This tool sends queries only when enabled. Review the [usage, licensing, and privacy limits](docs/first-steps.md#联网搜索与凭据) before enabling search.
 
 ## Connect a model
 
 ### OpenAI-compatible Chat Completions
 
-For coding and tasks that use several tools, choose a model that supports function calling and `parallel_tool_calls=false`. With `integrations.connections` enabled, open `/#connect/model` and enter the provider’s HTTPS base URL (for example, `https://your-provider.example/v1`), model ID, and API key. Mimico appends `/chat/completions`. Re-enter the key whenever you change the URL.
+For coding and tasks that use several tools, choose a model that supports function calling and `parallel_tool_calls=false`. With `integrations.connections` enabled, open `/#connect/model` and enter the provider’s HTTPS base URL (for example, `https://your-provider.example/v1`), model ID, and API key. Mimico appends `/chat/completions`. Re-enter the key when changing the URL or model ID. Under **Advanced model settings**, set the context window and maximum output to match your provider. Defaults are 128,000 and 4,096 tokens. Changes apply on the next wake.
 
 To manage the connection on the host, inject `OPENAI_API_KEY` through your secret manager and set the following environment variables. The console cannot override a host-managed connection.
 
@@ -132,7 +133,7 @@ With `from mimico import tools`, a Python program can discover authorized tools,
 - **Context.** [Live Context](plugins/live-context/README.md) lets an agent edit the history DSH sends to the model on its next request. Mimico preserves the original events, human goals, and action results separately.
 - **Other agents.** Each internal agent has its own DSH session and workspace. [Codex and Claude Code](docs/connectors.md) connect from external devices. If a device stops sending heartbeats, Mimico marks the outcome as unknown so you can check it before repeating work elsewhere.
 - **Compatibility.** Existing Native instances and local GGUF models use the [Python runtime and templates](docs/extend.md). The isolated name-guessing game also uses this runtime. Bundled examples follow [independent offline workflows](docs/extend.md#示例库). The optional legacy [DSH worker](docs/harness.md) has its own configuration.
-- **Tools and access.** Give the lead agent a goal and the tools it needs. A tool can act, read back results, or do both. Local tools, apps, and external APIs share the `invoke` interface. The lead agent decides when to build or share tools. Operators configure endpoints and credentials for registered API tools. Set separate authorization scopes, idempotency keys, and usage limits for external services before deployment.
+- **Tools and access.** The lead agent decides when to build or share tools. You approve each authenticated HTTPS operation. Limit permissions, set usage caps and use idempotency keys for external actions.
 
 ## Deployment
 

@@ -3,7 +3,26 @@
 const { randomUUID } = require('node:crypto')
 
 exports.name = 'mimico-live-context'
-exports.inject = ['tools']
+exports.inject = ['tools', 'tokenMeter']
+
+function status(meter, session) {
+  const pressure = meter.contextPressure(session)
+  const capacity = Number(process.env.MIMICO_CONTEXT_WINDOW) || pressure.contextWindow
+  const output = Number(process.env.MIMICO_MAX_TOKENS)
+  const threshold = Number(process.env.MIMICO_COMPACT_AT)
+  // Provider pressure describes an earlier input, including cached tokens.
+  // The meter reprices the current surface after edits and compaction.
+  const estimated = meter.measure(session).totalTokens
+  return [
+    'Context (tokens)',
+    'window ' + (capacity || 'unknown'),
+    'max output ' + (output || 'unknown'),
+    'input budget ' + (capacity && output ? capacity - output : 'unknown'),
+    'auto-compact at ' + (threshold || 'unknown'),
+    'last reported prompt incl. cache ' + (pressure.pressureTokens || 'unavailable'),
+    'DSH estimate before this receipt ' + estimated,
+  ].join(' · ')
+}
 
 // Surface positions follow visible order. A replacement's new seq may precede
 // older seqs, so slicing the append-only event log would be incorrect.
@@ -50,7 +69,7 @@ function edit(session, args) {
 exports.apply = function (ctx) {
   ctx.tools.register({
     name: 'live_context',
-    description: 'Call with {} to list visible message IDs in order. Replace start through end (default start) with your own working notes for the next request. Preserve system/runtime messages and include complete tool exchanges only. Original events stay on record.',
+    description: 'Call with {} for token limits, usage and visible message IDs in order. Replace start through end (default start) with your own working notes for the next request. Preserve system/runtime messages and include complete tool exchanges only. Original events stay on record.',
     parameters: {
       type: 'object',
       properties: { start: { type: 'integer' }, end: { type: 'integer' }, text: { type: 'string' } },
@@ -58,7 +77,8 @@ exports.apply = function (ctx) {
     },
     output: { schema: { type: 'string' }, render: (_, text) => [{ type: 'text', text }] },
     async execute(args, { agent }) {
-      return edit(agent.session, args)
+      const result = edit(agent.session, args)
+      return status(ctx.tokenMeter, agent.session) + '\n' + result
     },
   })
 }

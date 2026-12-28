@@ -31,13 +31,15 @@ A pending model request with a saved checkpoint can resume. The scheduler proces
 
 By default (`MIMICO_NETWORK=public`), the lead agent and internal agents can reach public sites and APIs from DSH Bash, including after an upgrade. Clients such as Python’s `urllib.request` use the worker’s local `HTTPS_PROXY` while running actions after a successful model response. The console resolves each destination and connects to a checked public IP on port 443. Private addresses and other ports are blocked. Each tunnel has a 120-second time limit and a 32 MiB limit across both directions.
 
-**Programs can send any data they can read.** The proxy checks the destination without inspecting tunnel contents or adding credentials. To disable this access, set `MIMICO_NETWORK=offline` in the repository’s `.env` before starting Compose. Run `docker compose up -d` to apply changes. For manual Linux installs, export the variable before launching Mimico. Model requests and authorized tools, including optional search, work in either mode.
+**Programs can send any data they can read.** The proxy checks the destination without inspecting tunnel contents or adding credentials. To disable this access, set `MIMICO_NETWORK=offline` in the repository’s `.env` before starting Compose. Run `docker compose up -d` to apply changes. For manual Linux installs, export the variable before launching Mimico. Offline mode also disables agent-created HTTPS tools. Model requests and host-configured tools, including optional search, work in either mode.
 
 If your network requires an upstream proxy, set `HTTPS_PROXY` in the console process to an HTTP proxy URL without credentials. It must accept CONNECT to numeric IPs. A custom `SSL_CERT_FILE` in the console supplies public CA certificates to the worker. The original file and proxy address stay in the console.
 
 Workers still use `--network=none` to prevent direct external connections. At startup DSH accepts known inactive Linux tunnel devices on Docker Desktop. An active non-loopback interface or an unrecognized device fails the isolation check. Short-lived Python jobs have no proxy.
 
 ## Credentials and backups
+
+The lead agent can request an API key or an existing Bearer access token for a fixed HTTPS operation. Review the domain, path and method in the chat card before connecting. The agent controls query parameters and JSON bodies and may call that operation repeatedly. Only authorize services you trust. The host adds the headers, checks the public IP on every call, and does not follow redirects. Credentials stay in the vault. The tool definition and connection status are visible. Use **Tools** to replace or revoke access. OAuth sign-in, token exchange and automatic renewal require a separate integration.
 
 The console loads the connection, search and onboarding extensions. The `web_search` tool starts disabled. The server uses AES-256-GCM to encrypt the model address, ID and key, paid search credentials, configured tool tokens and registered service fields. The host decrypts them in memory before scheduling work. Removing a connection clears the current saved credential. It does not revoke credentials at the provider or erase backups.
 

@@ -12,6 +12,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from integrations import connections, search
+from integrations.vault import Vault
 from mimico import sandbox
 from mimico.api import create
 
@@ -116,7 +117,13 @@ class Connections(unittest.TestCase):
         other = secrets.token_urlsafe(28)
         self.save(**fields, key=other)
         self.assertEqual(
-            self.status()["model"], {"id": "demo/agent", "base": fields["base"][:-1]}
+            self.status()["model"],
+            {
+                "id": "demo/agent",
+                "base": fields["base"][:-1],
+                "context_window": 128000,
+                "max_tokens": 4096,
+            },
         )
         self.assertEqual(self.client.get("/api/state").json()["model"], fields["model"])
         self.assertNotIn(other, self.client.get(self.endpoint).text)
@@ -194,7 +201,17 @@ class Connections(unittest.TestCase):
                 app = create(home, model=model, extensions=[connections.register])
                 with TestClient(app, headers={"X-Mimico": "console"}) as client:
                     dest = client.get(self.endpoint).json()["model"]
-                    self.assertEqual(dest, None if managed else {"id": "", "base": ""})
+                    self.assertEqual(
+                        dest,
+                        None
+                        if managed
+                        else {
+                            "id": "",
+                            "base": "",
+                            "context_window": 128000,
+                            "max_tokens": 4096,
+                        },
+                    )
                     self.assertEqual(
                         client.post(
                             self.endpoint,
@@ -276,3 +293,120 @@ class Connections(unittest.TestCase):
         self.assertNotIn(self.secret, str(self.engine.s.all("SELECT * FROM events")))
         self.save(provider=provider, clear=True)
         self.assertFalse(state)
+
+
+class ModelLimits(unittest.TestCase):
+    """Use disposable connections without starting workers or a real provider."""
+
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory())) / "home"
+        self.home.mkdir()
+        key_file = self.home.parent / "master"
+        key_file.write_bytes(os.urandom(32))
+        key_file.chmod(0o600)
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                MIMICO_VAULT_KEY_FILE=str(key_file),
+                OPENAI_BASE_URL="https://provider.example/v1",
+                MIMICO_MODEL="sample",
+                OPENAI_API_KEY="",
+                MIMICO_GGUF="",
+                MIMICO_CONTEXT_WINDOW="",
+                MIMICO_MAX_TOKENS="",
+                MIMICO_DATA_VOLUME="",
+            )
+        )
+        self.enterContext(patch("mimico.engine.sandbox.available", return_value=False))
+        self.secret = secrets.token_urlsafe(24)
+        self.fields = {"model": "sample", "base": "https://provider.example/v1"}
+        self.url = "/api/connections"
+
+    def start(self):
+        app = create(self.home, profile="mimico", extensions=[connections.register])
+        self.engine = app.state.engine
+        self.addCleanup(self.engine.close)
+        self.client = TestClient(app, headers={"X-Mimico": "console"})
+        self.addCleanup(self.client.close)
+
+    def save(self, code=200, **body):
+        reply = self.client.post(self.url, json={"provider": "model", **body})
+        self.assertEqual(reply.status_code, code)
+        self.assertNotIn(self.secret, reply.text)
+
+    def test_legacy_and_updated_limits_survive_restart(self):
+        Vault(self.home).save("model", {**self.fields, "key": self.secret})
+        self.start()
+        old = self.engine.model
+        self.assertEqual((old.context_window, old.max_tokens), (128000, 4096))
+        self.save(**self.fields, context_window=256000, max_tokens=8192)
+        self.assertIsNot(old, self.engine.model)
+        self.assertEqual(old.context_window, 128000)
+        self.assertNotIn(
+            self.secret.encode(), (self.home / "connections.enc").read_bytes()
+        )
+        self.client.close()
+        self.engine.close()
+        self.start()
+        status = self.client.get(self.url)
+        self.assertNotIn(self.secret, status.text)
+        self.assertEqual(status.json()["model"]["max_tokens"], 8192)
+        self.assertEqual(self.engine.model.context_window, 256000)
+        self.assertEqual(self.engine.model.key, self.secret)
+
+        def respond(req):
+            payload = json.loads(req.content)
+            self.assertEqual(payload["max_tokens"], 8192)
+            self.assertNotIn("context_window", payload)
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {"role": "assistant", "content": "ok"},
+                        }
+                    ]
+                },
+            )
+
+        self.engine.model.transport = httpx.MockTransport(respond)
+        self.assertEqual(self.engine.model([], [])["content"], "ok")
+
+    def test_invalid_limits_do_not_replace_credentials_or_change_service(self):
+        self.start()
+        self.save(400, **self.fields, context_window=128000)
+        self.save(**self.fields, key=self.secret, context_window=8192, max_tokens=4096)
+        current = self.engine.model
+        envelope = (self.home / "connections.enc").read_bytes()
+        for invalid in (8191, 2000001, None, True, 10000.0, "80000", [], {}):
+            self.save(400, **self.fields, context_window=invalid)
+        for invalid in (-1, 0, 4097, False, True, "100", [], None):
+            self.save(400, **self.fields, max_tokens=invalid)
+        self.save(
+            400,
+            base="https://elsewhere.example/v1",
+            model="sample",
+            context_window=16384,
+        )
+        self.save(400, base=self.fields["base"], model="another", max_tokens=512)
+        self.save(400, **self.fields, clear=True, context_window=8192)
+        self.assertIs(current, self.engine.model)
+        self.assertEqual((self.home / "connections.enc").read_bytes(), envelope)
+        self.save(**self.fields, context_window=2_000_000)
+        self.assertEqual(self.engine.model.context_window, 2_000_000)
+        self.save(clear=True)
+        self.save(400, **self.fields, max_tokens=2048)
+
+    def test_host_managed_limits_are_not_browser_editable(self):
+        os.environ.update(
+            OPENAI_API_KEY=self.secret,
+            MIMICO_CONTEXT_WINDOW="100000",
+            MIMICO_MAX_TOKENS="1024",
+        )
+        self.start()
+        current = self.engine.model
+        self.assertEqual((current.context_window, current.max_tokens), (100000, 1024))
+        self.save(400, **self.fields, context_window=128000)
+        self.save(400, **self.fields, key=self.secret, context_window=128000)
+        self.assertIs(current, self.engine.model)

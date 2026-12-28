@@ -52,6 +52,22 @@
 #connections fieldset label + label {
   margin-top: 12px;
 }
+#connections .model-limits {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #130e2066;
+  border-radius: 12px;
+}
+#connections .model-limits summary {
+  cursor: pointer;
+  color: #dbd0ff;
+  font-size: 14px;
+}
+#connections .model-limits small {
+  display: block;
+  margin: 8px 0;
+  font-size: 13px;
+}
 #connections small,
 #connections p {
   font-size: 14px;

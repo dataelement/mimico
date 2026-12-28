@@ -4,6 +4,11 @@
   config:
     root: /state/sessions
     compression: none
+- id: compaction-basic
+  config:
+    thresholdRatio: 0.8
+    headroomTokens: !!js Number(process.env.MIMICO_HEADROOM ?? 8192)
+    maxTokens: !!js Number(process.env.MIMICO_MAX_TOKENS ?? 4096)
 - id: system-prompt
   config:
     personaPrefix: >-
@@ -21,6 +26,7 @@
             models:
               - id: chat-mimico
                 name: Mimico
-                contextWindow: 65536
+                contextWindow: !!js Number(process.env.MIMICO_CONTEXT_WINDOW ?? 128000)
+                maxTokens: !!js Number(process.env.MIMICO_MAX_TOKENS ?? 4096)
     - id: mimico-console
       name: /opt/mimico/plugins/console/index.cjs

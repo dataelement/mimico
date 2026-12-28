@@ -126,6 +126,9 @@ def test_live_context():
                     assert calls[i]["messages"][-1]["content"][0]["is_error"]
                 assert "source-text" in str(calls[3]["messages"])
                 assert "source-text" not in str(calls[4]["messages"])
+                edited = calls[4]["messages"][-1]["content"][-1]["content"][0]["text"]
+                assert "DSH estimate before this receipt" in edited
+                assert "Replaced with note" in edited
                 assert (
                     "working-summary" in calls[4]["messages"][0]["content"][0]["text"]
                 )

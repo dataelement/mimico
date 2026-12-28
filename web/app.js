@@ -19,6 +19,12 @@ import { islandDirectory, islandMarkers, locations } from "./world.js";
 import { runtimeLabel, runtimeOptions, dshDetails } from "./runtime-ui.js";
 import { renderMarkdown } from "./markdown.js";
 import { Outbox } from "./outbox.js";
+import {
+  pendingConnections,
+  pendingLabel,
+  connectionCard,
+  editConnection,
+} from "./tool-connections.js";
 const outbox = new Outbox();
 const $ = (q) => document.querySelector(q),
   dlg = $("dialog");
@@ -560,11 +566,14 @@ function updateHome() {
   $("#island-chat .model-note").hidden = !!state.model;
   if (openChat) updateConversation();
   if (openChat && !document.hidden) markRead();
+  const requests = pendingConnections(state).length;
   const pending = state.contact && readContact !== String(state.contact.ts);
-  $("#talk-open").classList.toggle("has-message", !!pending);
-  $("#talk-open span").textContent = pending
-    ? t("Mimico 给你发了消息")
-    : t("和 Mimico 对话");
+  $("#talk-open").classList.toggle("has-message", !!(requests || pending));
+  $("#talk-open span").textContent = requests
+    ? pendingLabel
+    : pending
+      ? t("Mimico 给你发了消息")
+      : t("和 Mimico 对话");
   $("#chat-status").innerHTML = badge(root.status);
 }
 function mode(value) {
@@ -606,6 +615,13 @@ function toggleChat(on = !openChat) {
 // composer across that navigation, then remove the transient copy.
 const pendingDraft = "mimico.switchingLanguage";
 function bindHome() {
+  fitChat();
+  const transcript = $("#transcript");
+  transcript.onscroll = () => {
+    followChat =
+      transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight <
+      36;
+  };
   try {
     const saved = sessionStorage.getItem(pendingDraft);
     sessionStorage.removeItem(pendingDraft);
@@ -969,6 +985,7 @@ function assetRow(a) {
 }
 function tools() {
   const dsh = root.runtime === "dsh";
+  const connections = state.tool_connections || [];
   return (
     title(
       t("工具"),
@@ -998,12 +1015,14 @@ function tools() {
       )) +
     '</div><div class="card">' +
     head("device", "", t("外部接口")) +
-    (state.environment
-      .map(
-        (a) =>
-          `<div class="row"><div>${esc(a.name)}<p class="sub">${esc(a.description)}</p></div></div>`,
-      )
-      .join("") ||
+    (connections.map((c) => connectionCard(c, { btn, esc, ic })).join("") +
+      state.environment
+        .filter((a) => !connections.some((c) => c.name === a.name))
+        .map(
+          (a) =>
+            `<div class="row"><div>${esc(a.name)}<p class="sub">${esc(a.description)}</p></div></div>`,
+        )
+        .join("") ||
       `<p class="pad muted">${t("尚未接入外部接口。你仍可使用自建工具和看板。")}</p>`) +
     "</div></div>"
   );
@@ -1116,6 +1135,9 @@ function updateConversation(scroll = false) {
   events.push(
     ...outbox.visible(state.events).filter((m) => m.agent === recipient),
   );
+  if (recipient === "root")
+    for (const connection of pendingConnections(state))
+      events.push({ connection });
   if (!events.length) {
     if (!log.querySelector(".empty"))
       log.innerHTML = empty(
@@ -1129,8 +1151,18 @@ function updateConversation(scroll = false) {
   // when polling only changes the agent status or appends another message.
   const previous = new Map(Array.from(log.children, (n) => [n.dataset.key, n]));
   events.forEach((e, index) => {
-    const key = e.key ? "local-" + e.key + "-" + e.delivery : String(e.id);
-    const node = previous.get(key) || bubble(e, key);
+    const key = e.connection
+      ? "connection-" + e.connection.name + "-" + e.connection.revision
+      : e.key
+        ? "local-" + e.key + "-" + e.delivery
+        : String(e.id);
+    let node = previous.get(key);
+    if (!node && e.connection) {
+      node = document.createElement("div");
+      node.dataset.key = key;
+      node.innerHTML = connectionCard(e.connection, { btn, esc, ic }, true);
+    }
+    node ||= bubble(e, key);
     if (node !== log.children[index])
       log.insertBefore(node, log.children[index] || null);
   });
@@ -1149,6 +1181,27 @@ function chat() {
  <div class="between">${badge(agent(chatAgent)?.status || "idle")}${connectionsButton()}<button class="primary">${ic("feedback")}${t("发送")}</button></div></form>`
   );
 }
+
+// Some phones overlay the keyboard instead of resizing the layout viewport.
+let followChat = true;
+function fitChat() {
+  const viewport = window.visualViewport;
+  const chat = $("#island-chat");
+  const height =
+    viewport && viewport.scale === 1 ? viewport.height : innerHeight;
+  const inset = Math.max(0, innerHeight - height - (viewport?.offsetTop || 0));
+  const style = document.documentElement.style;
+  style.setProperty("--keyboard-inset", inset + "px");
+  style.setProperty("--visible-height", height + "px");
+  chat?.classList.toggle("compact", height <= 540);
+  if (openChat && followChat && chat) {
+    const log = $("#transcript");
+    log.scrollTop = log.scrollHeight;
+  }
+}
+window.visualViewport?.addEventListener("resize", fitChat);
+window.visualViewport?.addEventListener("scroll", fitChat);
+fitChat();
 
 function templateSettings() {
   return `<details class="fold"><summary>${t("初始模板 · Template")}</summary>
@@ -1587,6 +1640,18 @@ async function execute(cmd) {
     return updateConversation();
   }
   if (k === "connections") return openService(state.model ? "" : "model");
+  if (["tool-connect", "tool-revoke", "tool-decline"].includes(k)) {
+    const connection = state.tool_connections?.find((c) => c.name === id);
+    return editConnection(connection, k, {
+      modal,
+      close,
+      btn,
+      esc,
+      api,
+      refresh,
+      toast,
+    });
+  }
   if (k === "language") return languageMenu();
   if (k === "locale" && Object.hasOwn(languages, id)) {
     if (id === lang) return close();

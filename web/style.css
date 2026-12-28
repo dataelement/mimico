@@ -708,3 +708,129 @@ iframe {
     max-width: 96vw;
   }
 }
+
+/* The full conversation and the floating panel share message typography. */
+#talk,
+#transcript,
+#msg textarea,
+#tool-credentials input {
+  font-size: 16px;
+}
+.bubble {
+  line-height: 1.65;
+}
+body[data-page="chat"] #view {
+  --rail: min(92vw, 1280px);
+  padding-bottom: calc(28px + var(--keyboard-inset, 0px));
+}
+#talk .bubble {
+  max-width: min(83%, 90ch);
+}
+#msg {
+  bottom: calc(
+    max(10px, env(safe-area-inset-bottom)) + var(--keyboard-inset, 0px)
+  );
+}
+#msg textarea {
+  max-height: 24dvh;
+}
+#msg .between {
+  flex-wrap: wrap;
+}
+.tool-connection {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tool-connection .grow {
+  flex: 1 1 260px;
+}
+.tool-request {
+  background: linear-gradient(110deg, #332b4e, #26223b);
+  border: 1px solid #bca2ff62;
+  border-radius: 15px;
+  padding: 15px 17px;
+}
+.tool-connection small:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #cbbaff;
+  margin-bottom: 3px;
+}
+.tool-connection h3 {
+  font-size: 16px;
+}
+.tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tool-actions button {
+  padding: 8px 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tool-actions button:not(.primary) {
+  color: #ddd4f2;
+}
+.tool-endpoint {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: #c4bed9;
+  font: 13px/1.5 var(--mono);
+  margin-top: 6px;
+}
+.tool-endpoint b {
+  background: #74d7ef16;
+  border-radius: 5px;
+  padding: 2px 5px;
+  color: var(--cyan);
+  font-size: 12px;
+}
+.tool-endpoint span {
+  flex: 1 1 10em;
+  min-width: 0;
+}
+.tool-endpoint strong {
+  color: var(--white);
+}
+dialog:has(#tool-credentials) {
+  max-height: min(91dvh, calc(var(--visible-height, 100dvh) - 14px));
+  bottom: var(--keyboard-inset, 0px);
+}
+#tool-credentials .tool-endpoint {
+  padding: 12px;
+  background: #0f0e18;
+  border: 1px solid #38354a;
+  border-radius: 10px;
+  font-size: 15px;
+  margin-top: 0;
+}
+#tool-credentials {
+  grid-template-columns: minmax(0, 1fr);
+}
+#tool-credentials .actions {
+  flex-wrap: wrap;
+}
+#tool-credentials button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 540px) {
+  .tool-request {
+    padding: 12px;
+  }
+  .tool-actions {
+    justify-content: flex-end;
+    width: 100%;
+  }
+  #talk .bubble {
+    max-width: 87%;
+    padding: 10px 13px;
+  }
+}

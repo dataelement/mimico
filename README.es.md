@@ -27,7 +27,7 @@ Tú eliges el destino y Mimico decide cómo llegar. Dale a este agente de IA un 
 
 Recomendamos **Docker Compose** en un equipo de confianza con Docker Engine 26 o posterior y una versión reciente de Compose V2. La consola necesita acceso al socket de Docker. Para un uso continuo, utiliza un servidor que esté siempre encendido. Para pruebas locales en macOS o Windows, usa Docker Desktop con contenedores Linux. Solo se ha probado en Linux x86-64.
 
-**Por defecto, los programas de DSH pueden enviar datos a sitios públicos por HTTPS**, incluso tras una actualización. Para [desactivar este acceso](docs/docker.md#network-access), añade `MIMICO_NETWORK=offline` al archivo `.env` antes de iniciar Compose. El modelo y las herramientas autorizadas seguirán disponibles.
+**Por defecto, los programas de DSH pueden enviar datos a sitios públicos por HTTPS**, incluso tras una actualización. Para [desactivar este acceso](docs/docker.md#network-access), añade `MIMICO_NETWORK=offline` al archivo `.env` antes de iniciar Compose. El modelo y las herramientas configuradas por el administrador seguirán disponibles. Las herramientas HTTPS creadas por el agente requieren el modo público.
 
 Desde la raíz del repositorio, ejecuta el siguiente comando.
 
@@ -94,6 +94,7 @@ python -m mimico --extension integrations.welcome \
 La guía [Primeros pasos](docs/first-steps.md) te permite elegir el idioma antes de conectar el modelo. Puedes saltarte la guía. El juego de adivinar tu nombre se ejecuta en una instancia aislada. Al terminar, puedes elegir una tarjeta y editar tu primer objetivo real antes de enviarlo. Puedes elegir entre «Anuncios para tu tienda», «Mejorar un modelo de ML», «Seguir las novedades del sector», «Proyecto de código abierto», «Simulación de bolsa en EE. UU.» y «Gestionar mi cuenta de X». Elegir una tarjeta no instala herramientas ni realiza operaciones en tu cuenta.
 
 - En «Ajustes → Conexiones» o con el botón de la llave del chat, introduce la URL base, el ID del modelo, la clave de API y las credenciales de búsqueda y herramientas. El diálogo indica cómo se guardan las claves y permite borrarlas. Mimico verifica la conexión al usarla por primera vez. Evita incluir claves en los objetivos y mensajes.
+- Si una API requiere una clave o un token de acceso, el agente principal puede crear una herramienta. Comprueba el método y la URL de la tarjeta en el chat antes de introducir la credencial en el formulario. Esto permite llamadas repetidas a ese destino. En **Herramientas** puedes cambiar o revocar el acceso.
 - Con `web_search` puedes usar Mwmbl sin clave, alojar tu propia instancia de SearXNG o usar Brave Search o Tavily con tu propia clave. Esta herramienta solo envía consultas cuando está activada. Antes de activar la búsqueda, consulta las [condiciones de uso, las licencias y las restricciones de privacidad](docs/first-steps.md#联网搜索与凭据).
 
 El comando `python -m mimico` por sí solo no carga estas extensiones.
@@ -102,7 +103,7 @@ El comando `python -m mimico` por sí solo no carga estas extensiones.
 
 ### Chat Completions compatible con OpenAI
 
-Una API Chat Completions compatible con OpenAI es una buena opción para programar y combinar varias herramientas. El modelo debe admitir las llamadas a funciones y el parámetro `parallel_tool_calls=false`. Tras activar `integrations.connections`, abre `/#connect/model` e introduce la URL base HTTPS del proveedor (por ejemplo, `https://your-provider.example/v1`), el ID del modelo y la clave de API. El servicio añade `/chat/completions` a la URL. Cada vez que cambies la dirección tendrás que volver a introducir la clave.
+Una API Chat Completions compatible con OpenAI es una buena opción para programar y combinar varias herramientas. El modelo debe admitir las llamadas a funciones y el parámetro `parallel_tool_calls=false`. Tras activar `integrations.connections`, abre `/#connect/model` e introduce la URL base HTTPS del proveedor (por ejemplo, `https://your-provider.example/v1`), el ID del modelo y la clave de API. El servicio añade `/chat/completions` a la URL. Si cambias la URL o el ID del modelo, vuelve a introducir la clave. En **Ajustes avanzados del modelo** puedes adaptar la ventana de contexto y la salida máxima a los límites del proveedor. Los valores predeterminados son 128 000 y 4096 tokens. Los cambios se aplican al reanudarse la actividad del agente.
 
 Si el servidor gestiona el modelo de forma centralizada, usa su gestor de secretos para inyectar `OPENAI_API_KEY` y define las siguientes variables de entorno. La consola no puede modificar las conexiones que gestiona el servidor.
 
@@ -134,7 +135,7 @@ Con `from mimico import tools`, Mimico puede descubrir herramientas y llamarlas 
 - **Contexto.** Con [Live Context](plugins/live-context/README.md), el agente edita el historial que DSH enviará al modelo en la siguiente solicitud de inferencia. Los eventos originales, los objetivos que los usuarios han registrado en la base de datos y los resultados de las acciones se conservan por separado.
 - **Otros agentes.** Cada agente interno tiene su propia sesión de DSH y su propio espacio de trabajo. [Codex y Claude Code](docs/connectors.md) se conectan a través de dispositivos externos. Si dejan de llegar las señales periódicas del dispositivo, la tarea queda pendiente de verificación para evitar que se ejecute dos veces en equipos distintos.
 - **Compatibilidad con versiones anteriores.** Las instancias Native existentes y los modelos GGUF locales siguen usando el [motor de ejecución en Python y sus plantillas](docs/extend.md). El juego de adivinar tu nombre también usa el motor anterior en su instancia aislada. Los ejemplos incluidos se ejecutan mediante [flujos independientes sin conexión](docs/extend.md#示例库). El [ejecutor secundario de DSH](docs/harness.md), opcional en la versión anterior, se configura por separado.
-- **Herramientas para cada actividad.** Basta con dar al agente principal un objetivo y las herramientas que necesita. Una herramienta puede realizar acciones, consultar resultados o hacer ambas cosas. Las herramientas locales, las aplicaciones y las API externas comparten `invoke`. El agente principal decide cuándo crear o compartir herramientas. Quien administra la instancia configura las direcciones y claves de las API registradas como herramientas. Antes de desplegar el sistema, define por separado los permisos, las claves de idempotencia y los límites de uso de cada servicio.
+- **Herramientas y acceso.** El agente principal decide cuándo crear o compartir herramientas. Tú autorizas cada operación HTTPS que requiera credenciales. Limita los permisos, establece cuotas y utiliza claves de idempotencia para las acciones externas.
 
 ## Despliegue
 

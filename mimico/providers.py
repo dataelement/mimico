@@ -5,7 +5,7 @@ import subprocess
 import threading
 import uuid
 
-from .llm import ChatModel
+from .llm import ChatModel, model_limits
 from .store import ROOT, dump
 
 
@@ -72,13 +72,25 @@ class LocalModel:
             )
 
 
+def configured_limits():
+    limits = model_limits()
+    for field in limits:
+        name = "MIMICO_" + field.upper()
+        if value := os.getenv(name):
+            try:
+                limits[field] = int(value)
+            except ValueError:
+                raise ValueError(f"Expected an integer for {name}") from None
+    return model_limits(**limits)
+
+
 def configured():
     if os.getenv("MIMICO_GGUF"):
         return LocalModel(os.environ["MIMICO_GGUF"])
     if os.getenv("MIMICO_MODEL") and os.getenv("OPENAI_API_KEY"):
         return ChatModel(
             os.environ["MIMICO_MODEL"],
-            max_tokens=4096,
+            **configured_limits(),
             options={"parallel_tool_calls": False},
         )
     return None
