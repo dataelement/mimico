@@ -22,6 +22,8 @@ _HELP = (
     "or oauth2 for browser authorization with PKCE, provider endpoints, client authentication "
     "and the minimum scopes. For another operation on the same API host, use oauth2 "
     "with only connection set to the original OAuth tool name. Each requires owner approval. "
+    "For keys and bearer tokens, declare the exact authentication headers. The owner can "
+    "reuse a compatible connection on the same host without retyping credentials. "
     "The owner gets a secure Connect card in chat with the callback URL if needed. "
     "Never request secrets in chat, files, code or environment variables. Never pass secret "
     "values to this tool. Wait for owner authorization before use."

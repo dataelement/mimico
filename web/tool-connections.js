@@ -34,6 +34,62 @@ const copy = {
     "Cambiar credenciales",
     "Remplacer les identifiants",
   ],
+  source: [
+    "Credentials",
+    "凭据来源",
+    "認証情報の取得元",
+    "Credenciales",
+    "Identifiants",
+  ],
+  choose: [
+    "Choose a source",
+    "请选择凭据来源",
+    "取得元を選択",
+    "Elige el origen",
+    "Choisir une source",
+  ],
+  manual: [
+    "Enter new credentials",
+    "手动填写新凭据",
+    "新しい認証情報を入力",
+    "Introducir nuevas credenciales",
+    "Saisir de nouveaux identifiants",
+  ],
+  using: [
+    "Uses credentials from {0}",
+    "正在使用 {0} 的凭据",
+    "{0} の認証情報を使用中",
+    "Usa las credenciales de {0}",
+    "Utilise les identifiants de {0}",
+  ],
+  reuse: [
+    "The server will use credentials from {0} for the request above. Mimico won’t see the keys.",
+    "服务器将使用 {0} 的凭据调用上方接口。Mimico 看不到密钥。",
+    "サーバーが {0} の認証情報で上記のリクエストを送ります。Mimico にキーは表示されません。",
+    "El servidor usará las credenciales de {0} para esta solicitud. Mimico no verá las claves.",
+    "Le serveur utilisera les identifiants de {0} pour cette requête. Mimico ne verra pas les clés.",
+  ],
+  allow: [
+    "Allow reuse",
+    "授权复用",
+    "再利用を許可",
+    "Permitir reutilización",
+    "Autoriser la réutilisation",
+  ],
+  independent: [
+    "The original connection will stay active.",
+    "原连接可继续使用。",
+    "元の接続は引き続き使えます。",
+    "La conexión original seguirá activa.",
+    "La connexion d’origine restera active.",
+  ],
+  dependents: [
+    "Replacing or revoking these credentials will require fresh approval for the following tools.",
+    "更换或撤销此凭据后，以下工具需重新授权。",
+    "認証情報を変更または取り消すと、次のツールは再承認が必要です。",
+    "Si cambias o revocas estas credenciales, tendrás que volver a autorizar las siguientes herramientas.",
+    "Après modification ou révocation, vous devrez autoriser à nouveau les outils suivants.",
+  ],
   revoke: [
     "Revoke access to {0}",
     "撤销对 {0} 的授权",
@@ -121,6 +177,16 @@ function endpoint(c, esc) {
   return `<div class="tool-endpoint" dir="ltr"><b>${esc(c.method)}</b><span>https://<strong>${esc(url.host)}</strong><wbr>${esc(url.pathname)}</span></div>`;
 }
 
+function sourceName(source, esc) {
+  return `<bdi>${esc(source.label)}</bdi> <code dir="ltr">${esc(source.id)}</code>`;
+}
+
+function currentSource(c, esc) {
+  return c.connected && c.credential_source
+    ? `<small class="credential-origin">${tr("using", sourceName(c.credential_source, esc))}</small>`
+    : "";
+}
+
 export function connectionCard(c, { btn, esc, ic }, inChat = false) {
   const linked = c.oauth2?.connection;
   const connect = c.oauth2 ? oauthText("review") : tr("connect", c.name);
@@ -134,6 +200,7 @@ export function connectionCard(c, { btn, esc, ic }, inChat = false) {
       <small>${ic("key", 15)} ${c.rejected ? tr("rejected") : status}${c.oauth2 ? " · OAuth 2.0" : ""}</small>
       <h3><bdi>${esc(c.title)}</bdi>${inChat ? "" : ` <small>${esc(c.name)}</small>`}</h3>
       ${endpoint(c, esc)}
+      ${currentSource(c, esc)}
     </div>
     <div class="tool-actions">${
       c.connected
@@ -158,6 +225,36 @@ function credentialField(field, esc) {
     <input type="password" required maxlength="8192" autocomplete="off" autocapitalize="off" spellcheck="false" pattern="[!-~]+">
     ${bearer ? `<small>${tr("bearer")}</small>` : ""}
   </label>`;
+}
+
+function manualFields(c, esc) {
+  return (
+    c.fields.map((f) => credentialField(f, esc)).join("") +
+    `<small>${tr(c.persistent ? "persistent" : "temporary")}</small>`
+  );
+}
+
+export function credentialChoices(c, revoke, esc) {
+  const warning = c.dependents?.length
+    ? `<div class="orange">${tr("dependents")}<div class="credential-dependents">${c.dependents.map((name) => `<code>${esc(name)}</code>`).join("")}</div></div>`
+    : "";
+  const linked = currentSource(c, esc);
+  const context =
+    warning + linked + (linked ? `<small>${tr("independent")}</small>` : "");
+  if (revoke) return context;
+  const sources = (c.credential_sources || []).filter(
+    (s) => s.revision && !(c.connected && s.id === c.credential_source?.id),
+  );
+  if (!sources.length) return context + manualFields(c, esc);
+  return `${context}
+    <label>${tr("source")}
+      <select id="credential-source" required>
+        ${sources.length > 1 ? `<option value="" disabled selected>${tr("choose")}</option>` : ""}
+        ${sources.map((s) => `<option value="${esc(s.id)}">${esc(s.label)} · ${esc(s.id)}</option>`).join("")}
+        <option value="manual">${tr("manual")}</option>
+      </select>
+    </label>
+    <div id="credential-fields" class="list" aria-live="polite"></div>`;
 }
 
 export async function editConnection(
@@ -190,15 +287,8 @@ export async function editConnection(
       <div><h3><bdi>${esc(c.title)}</bdi></h3><p class="sub"><bdi>${esc(c.description)}</bdi></p></div>
       ${endpoint(c, esc)}
       ${start ? "" : `<p>${tr(revoke ? "effect" : "access")}</p>`}
-      ${oauthFields(c, revoke, esc)}
-      ${
-        revoke
-          ? ""
-          : (c.oauth2
-              ? ""
-              : c.fields.map((f) => credentialField(f, esc)).join("")) +
-            `<small>${tr(c.persistent ? "persistent" : "temporary")}</small>`
-      }
+      ${c.oauth2 ? oauthFields(c, revoke, esc) : credentialChoices(c, revoke, esc)}
+      ${c.oauth2 && !revoke ? `<small>${tr(c.persistent ? "persistent" : "temporary")}</small>` : ""}
       <div role="alert" class="danger" hidden></div>
       <div class="actions">${btn(t("取消"), "close", "ghost")}
         <button type="submit" class="${revoke ? "danger" : "primary"}">${esc(submit)}</button>
@@ -208,21 +298,47 @@ export async function editConnection(
   const form = document.querySelector("#tool-credentials");
   const button = form.querySelector("[type=submit]");
   const error = form.querySelector("[role=alert]");
-  const inputs = [...form.querySelectorAll("input")];
-  if ((linked && !c.source_connected) || (start && !inputs.length)) {
+  const picker = form.querySelector("#credential-source");
+  if (
+    (linked && !c.source_connected) ||
+    (start && !form.querySelector("input"))
+  ) {
     button.hidden = true;
     button.disabled = true;
     return;
   }
   if (start) bindCopy(form);
+  let source;
+  if (picker) {
+    const fields = form.querySelector("#credential-fields");
+    picker.onchange = () => {
+      source = c.credential_sources.find((s) => s.id === picker.value);
+      const manual = picker.value === "manual";
+      // Remove password inputs entirely when switching to a saved connection.
+      fields.innerHTML = manual
+        ? manualFields(c, esc)
+        : source
+          ? `<div class="credential-reuse">${tr("reuse", sourceName(source, esc))}</div>`
+          : "";
+      error.hidden = true;
+      button.textContent = manual ? submit : tr("allow");
+      button.disabled = !manual && !source?.revision;
+    };
+    picker.onchange();
+  }
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (button.disabled) return;
     button.disabled = true;
+    if (picker) picker.disabled = true;
     error.hidden = true;
+    const inputs = [...form.querySelectorAll("input")];
     const data = { revision: c.revision };
     if (revoke) data.clear = true;
-    else if (linked) data.approve = true;
+    else if (source) {
+      data.reuse = source.id;
+      data.source_revision = source.revision;
+    } else if (linked) data.approve = true;
     else if (start) {
       data.client_id = inputs[0].value;
       data.client_secret = inputs[1]?.value || "";
@@ -253,7 +369,11 @@ export async function editConnection(
       error.textContent = start ? oauthText("error") : tr("failure");
       error.hidden = false;
       for (const input of inputs) input.disabled = false;
+      if (picker) picker.disabled = false;
       button.disabled = false;
+      // Another tab may have replaced a credential. Refresh the underlying
+      // cards, but never substitute a newer revision in an open approval.
+      if (!c.oauth2) await refresh();
     }
   };
 }

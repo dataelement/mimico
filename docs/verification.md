@@ -63,12 +63,15 @@ MIMICO_TEST_DSH=1 python -m unittest discover -s tests -v
 python -m pip install playwright
 python scripts/ui_check.py
 python scripts/chat_check.py
+python scripts/reuse_check.py
 python3 scripts/image_check.py
 python scripts/world_check.py
 python scripts/welcome_check.py
 ```
 
 对话专项检查 `chat_check.py` 在浏览器内模拟网络请求，验证慢速发送、消息去重、失败后重新编辑、草稿保留、Markdown 排版和不可信内容的处理。
+
+凭据复用检查 `reuse_check.py` 模拟授权流程，覆盖五种界面语言、来源选择、手动填写、旧授权失效与撤销提醒。`welcome_check.py` 验证免密钥搜索开关仅在点击「应用」后生效。运行 `python3 -m unittest discover -s tests -p test_credential_reuse.py` 可独立检查授权范围、重启恢复和凭据隔离。
 
 图片附件检查 `image_check.py` 使用模拟接口，覆盖首页与独立对话页的图片选择、粘贴、拖放、预览、移除、发送和失败恢复。此检查无需连接模型。
 

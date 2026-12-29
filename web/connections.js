@@ -94,12 +94,54 @@ const strings = {
     "Búsqueda web",
     "Recherche web",
   ],
-  off: [
-    "Turn off search",
-    "关闭搜索",
-    "検索をオフにする",
-    "Desactivar búsqueda",
-    "Désactiver la recherche",
+  useProvider: [
+    "Use {provider}",
+    "使用 {provider}",
+    "{provider} を使う",
+    "Usar {provider}",
+    "Utiliser {provider}",
+  ],
+  searchOff: [
+    "Off · No key needed",
+    "已关闭 · 无需密钥",
+    "オフ · キー不要",
+    "Desactivado · Sin clave",
+    "Désactivé · Sans clé",
+  ],
+  searchOn: [
+    "On · No key needed",
+    "已开启 · 无需密钥",
+    "オン · キー不要",
+    "Activado · Sin clave",
+    "Activé · Sans clé",
+  ],
+  enablePending: [
+    "Select Apply to turn it on.",
+    "点击「应用」后开启。",
+    "「適用」を押すとオンになります。",
+    "Pulsa Aplicar para activarlo.",
+    "Cliquez sur Appliquer pour l’activer.",
+  ],
+  disablePending: [
+    "Select Apply to turn it off.",
+    "点击「应用」后关闭。",
+    "「適用」を押すとオフになります。",
+    "Pulsa Aplicar para desactivarlo.",
+    "Cliquez sur Appliquer pour le désactiver.",
+  ],
+  keylessQuery: [
+    "Search queries go to this provider.",
+    "搜索词会发给所选服务商。",
+    "検索語はこのサービスに送信されます。",
+    "El proveedor recibirá las consultas.",
+    "Ce service reçoit les recherches.",
+  ],
+  dependents: [
+    "Replacing or removing these credentials revokes access for {tools}.",
+    "更换或移除凭据也会取消 {tools} 的授权。",
+    "認証情報を変更または削除すると、{tools} のアクセス許可も取り消されます。",
+    "Cambiar o eliminar estas credenciales revocará el acceso de {tools}.",
+    "Remplacer ou supprimer ces identifiants révoquera aussi l’accès de {tools}.",
   ],
   removeSearch: [
     "Remove key and turn off search",
@@ -116,7 +158,6 @@ const strings = {
     "Clave de API o token",
     "Clé API ou jeton",
   ],
-  none: ["No key needed", "无需密钥", "キー不要", "Sin clave", "Sans clé"],
   info: [
     "Keys stay in server memory until restart and are used only with the chosen service. Your first request tests the connection.",
     "密钥只在服务端内存中保留至重启，仅用于所选服务。首次请求时验证连接。",
@@ -176,6 +217,13 @@ const strings = {
     "Supprimer les identifiants",
   ],
   close: ["Close", "关闭", "閉じる", "Cerrar", "Fermer"],
+  searchError: [
+    "Couldn’t update search. Try again.",
+    "更新搜索设置失败，请重试。",
+    "検索設定を更新できませんでした。もう一度お試しください。",
+    "No se pudo actualizar la búsqueda. Inténtalo de nuevo.",
+    "Échec de la mise à jour de la recherche. Réessayez.",
+  ],
   error: [
     "Unable to save. Check the service and key.",
     "保存失败，请检查服务和密钥。",
@@ -188,6 +236,27 @@ function label(language, name) {
   return strings[name][["en", "zh", "ja", "es", "fr"].indexOf(language)];
 }
 export const connectionTitle = (language) => label(language, "title");
+
+// Selecting a provider only previews it. Leaving a different provider's
+// switch off must never revoke the current search key.
+export function searchSwitch(language, item, checked = !!item?.active) {
+  if (!item?.search || item.requires_key) return null;
+  const changed = checked !== !!item.active;
+  const state = checked ? "searchOn" : "searchOff";
+  const pending = checked ? "enablePending" : "disablePending";
+  return {
+    checked,
+    status: label(language, changed ? pending : state),
+    change: changed ? { provider: checked ? item.id : "off" } : null,
+  };
+}
+
+export function dependentWarning(language, item) {
+  if (!Array.isArray(item?.dependents) || !item.dependents.length) return "";
+  return label(language, "dependents").replace("{tools}", () =>
+    item.dependents.join(language === "zh" || language === "ja" ? "、" : ", "),
+  );
+}
 
 // The host determines the storage mode. Never infer it from the deployment URL.
 export function connectionControls(language, persistent, item) {
@@ -293,7 +362,12 @@ export async function openConnections(
     <small class="service-notice"></small><section class="credentials" hidden></section>
     <label class="single" hidden><span></span><input type="password" aria-describedby="credential-notice" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192"></label>
     <small id="credential-notice" class="privacy"></small>
-    <p hidden class="terms">${tr("query")} <a hidden href="https://mwmbl.org/terms" target="_blank" rel="noreferrer">${tr("terms")}</a></p>
+    <small class="dependent-warning"></small>
+    <label class="search-switch" hidden>
+      <span><b id="search-label"></b><small id="search-status" role="status"></small></span>
+      <input type="checkbox" role="switch" aria-labelledby="search-label" aria-describedby="search-status">
+    </label>
+    <p hidden class="terms"><span></span> <a hidden href="https://mwmbl.org/terms" target="_blank" rel="noreferrer">${tr("terms")}</a></p>
     <small role="alert"></small>
     <div><button type="button" class="remove" hidden></button><button class="apply" hidden>${tr("save")}</button></div>
   </form>`;
@@ -306,6 +380,7 @@ export async function openConnections(
     windowSize = el("input[name=context_window]"),
     output = el("input[name=max_tokens]"),
     input = el(".single input"),
+    toggle = el(".search-switch input"),
     save = el(".apply"),
     clear = el(".remove"),
     error = el("small[role=alert]");
@@ -360,15 +435,14 @@ export async function openConnections(
     for (const p of data.search.providers.filter((p) => p.available))
       choices.push({
         ...p,
+        providerName: p.name,
         name: tr("search") + " · " + p.name,
         search: true,
         active: p.id === data.search.provider,
       });
-    if (data.search.enabled) {
-      const paid = choices.some((c) => c.search && c.active && c.requires_key);
-      choices.push({ id: "off", name: tr(paid ? "removeSearch" : "off") });
-    }
   }
+  const paidSearch = choices.some((c) => c.search && c.active && c.requires_key);
+  if (paidSearch) choices.push({ id: "off", name: tr("removeSearch") });
   if (!choices.length) {
     el(".privacy").textContent = tr("empty");
     return;
@@ -384,6 +458,20 @@ export async function openConnections(
     );
   let removal;
   let limitsEdited;
+  let searchDraft;
+  function updateSwitch(item, checked) {
+    searchDraft = searchSwitch(language, item, checked);
+    el(".search-switch").hidden = !searchDraft;
+    save.disabled = !!searchDraft && !searchDraft.change;
+    if (!searchDraft) return;
+    toggle.checked = searchDraft.checked;
+    el("#search-label").textContent = tr("useProvider").replace(
+      "{provider}",
+      item.providerName,
+    );
+    el("#search-status").textContent = searchDraft.status;
+    error.textContent = "";
+  }
   function syncModel() {
     const same =
       base.value.trim().replace(/\/+$/, "") === data.model.base &&
@@ -435,13 +523,17 @@ export async function openConnections(
       label.append(field);
       credentials.append(label);
     }
-    el(".target").textContent = isModel
-      ? tr("trust")
-      : item?.host || (item?.search && !item.requires_key ? tr("none") : "");
+    el(".target").textContent = isModel ? tr("trust") : item?.host || "";
+    el(".dependent-warning").textContent = dependentWarning(language, item);
     input.required = !!item?.requires_key;
     el(".single").hidden = !input.required;
     if (isModel) syncModel();
+    updateSwitch(item);
+    toggle.onchange = () => updateSwitch(item, toggle.checked);
     el(".terms").hidden = !item?.search;
+    el(".terms span").textContent = tr(
+      searchDraft && !paidSearch ? "keylessQuery" : "query",
+    );
     el(".terms a").hidden = item?.id !== "mwmbl";
     const controls = connectionControls(language, data.persistent, item);
     el(".privacy").textContent = controls.notice;
@@ -472,6 +564,7 @@ export async function openConnections(
     const fields = [...credentials.querySelectorAll("input")];
     const body = { provider: select.value };
     if (remove) Object.assign(body, removal);
+    else if (searchDraft) Object.assign(body, searchDraft.change);
     else if (fields.length)
       body.fields = Object.fromEntries(
         fields.map((field) => [field.dataset.field, field.value.trim()]),
@@ -513,7 +606,7 @@ export async function openConnections(
         }
       }
     }
-    save.disabled = clear.disabled = select.disabled = true;
+    save.disabled = clear.disabled = select.disabled = toggle.disabled = true;
     for (const field of d.querySelectorAll("input")) field.readOnly = true;
     save.textContent = tr("saving");
     wipeKeys();
@@ -522,10 +615,10 @@ export async function openConnections(
       d.close();
       await refresh(tr("saved"));
     } catch {
-      error.textContent = tr("error");
+      error.textContent = tr(searchDraft ? "searchError" : "error");
     } finally {
       for (const field of d.querySelectorAll("input")) field.readOnly = false;
-      save.disabled = clear.disabled = select.disabled = false;
+      save.disabled = clear.disabled = select.disabled = toggle.disabled = false;
       save.textContent = tr("save");
     }
   }

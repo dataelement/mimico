@@ -2,6 +2,7 @@
 
 import threading
 from collections import defaultdict
+from contextlib import ExitStack
 from uuid import uuid4
 
 from fastapi import HTTPException, Request
@@ -9,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import oauth2, oauth_browser
 from .connections import _valid_key
+from .credential_reuse import match
 
 
 def source(spec):
@@ -23,9 +25,11 @@ class ToolGrants:
         self.records = self.engine.s.setting("http_tools", {})
         self.revisions = {}
         self.active = {}
+        self.services = {}
         # Serialize use, rotation and revocation across all operations sharing
         # an account. Network I/O must not block unrelated console settings.
         self.connections = defaultdict(threading.Lock)
+        app.state.tool_grants = self
         app.state.tool_connections = self.public
         oauth_browser.register(app, self)
 
@@ -40,14 +44,46 @@ class ToolGrants:
 
     def _invalidate_group(self, owner):
         for name, row in self.records.items():
-            if source(row["spec"]) == owner:
+            if (
+                source(row["spec"]) == owner
+                or self.active.get(name, {}).get("reuse") == "tool/" + owner
+            ):
                 self.invalidate(name)
 
-    def connected(self, name):
+    def set_service(self, public, policy, connected, record):
+        provider = public["id"]
+        if record:
+            self.services[provider] = (public, policy, connected, record)
+        else:
+            self.services.pop(provider, None)
+        self.invalidate(provider)
+        for name, grant in self.active.items():
+            if grant.get("reuse") == provider:
+                self.invalidate(name)
+
+    def dependents(self, identifier):
+        return [
+            name
+            for name, grant in self.active.items()
+            if grant.get("reuse") == identifier and self.connected(name)
+        ]
+
+    def _resolve(self, name):
+        """Return the grant and any borrowed credential while holding the lock."""
         spec = self.records[name]["spec"]
         owner = source(spec)
         grant = self.active.get(owner)
-        return grant is not None and (name == owner or grant["links"].get(name) == spec)
+        if not grant or (owner != name and grant.get("links", {}).get(name) != spec):
+            return None, None
+        if "reuse" not in grant:
+            return grant, None
+        key = match(spec, grant["reuse"], self.active, self.services)
+        if not key or key.binding != grant["binding"]:
+            return None, None
+        return grant, key
+
+    def connected(self, name):
+        return self._resolve(name)[0] is not None
 
     def review(self, name, body):
         if name not in self.records:
@@ -59,11 +95,16 @@ class ToolGrants:
     def public(self):
         with self.lock:
             items = []
+            candidates = [
+                *self.services,
+                *("tool/" + k for k, v in self.active.items() if "fields" in v),
+            ]
             for name, row in self.records.items():
                 spec = row["spec"]
+                grant, borrowed = self._resolve(name)
                 item = dict(
                     **spec,
-                    connected=self.connected(name),
+                    connected=grant is not None,
                     requested=row["requested"],
                     rejected=bool(row.get("rejected")),
                     revision=self.revisions[name],
@@ -81,6 +122,22 @@ class ToolGrants:
                     else:
                         item["source_connected"] = self.connected(owner)
                         item["scopes"] = self.records[owner]["spec"]["oauth2"]["scopes"]
+                else:
+                    item["credential_sources"] = [
+                        {
+                            "id": key,
+                            "label": credential.label,
+                            "revision": self.revisions[key.removeprefix("tool/")],
+                        }
+                        for key in candidates
+                        if (credential := match(spec, key, self.active, self.services))
+                    ]
+                    item["dependents"] = self.dependents("tool/" + name)
+                    if borrowed:
+                        item["credential_source"] = {
+                            "id": grant["reuse"],
+                            "label": borrowed.label,
+                        }
                 items.append(item)
             return items
 
@@ -169,6 +226,18 @@ class ToolGrants:
                     grant = {**grant, "links": links}
             elif clear:
                 grant = None
+            elif "reuse" in body:
+                key = body["reuse"]
+                credential = match(spec, key, self.active, self.services)
+                if not credential or set(body) != {
+                    "revision",
+                    "reuse",
+                    "source_revision",
+                }:
+                    raise HTTPException(400, "Incompatible credential source")
+                if body["source_revision"] != self.revisions[key.removeprefix("tool/")]:
+                    raise HTTPException(409, "Review the current credential source")
+                grant = {"spec": spec, "reuse": key, "binding": credential.binding}
             else:
                 fields = body.get("fields")
                 if (
@@ -179,7 +248,7 @@ class ToolGrants:
                     or not all(v and _valid_key(v) for v in fields.values())
                 ):
                     raise HTTPException(400, "Invalid credentials")
-                grant = {"spec": spec, "fields": fields}
+                grant = {"spec": spec, "fields": fields, "generation": uuid4().hex}
             self._change(name, grant)
         return {"ok": True}
 
@@ -241,14 +310,26 @@ class ToolGrants:
 
     def invoke(self, spec, payload, request):
         owner = source(spec)
-        with self.connections[owner]:
-            if not self.connected(spec["name"]):
-                return {
-                    "connection_required": True,
-                    "requested": self.records[spec["name"]]["requested"],
-                    "message": "Wait for the owner to connect this tool in the console.",
-                }
-            grant = self.active[owner]
+        with self.lock:
+            link = self.active.get(owner, {}).get("reuse")
+        with ExitStack() as stack:
+            # Serialize against rotation at either end without holding the
+            # console lock across network I/O. Always lock in a stable order.
+            names = {owner}
+            if link:
+                names.add(link.removeprefix("tool/"))
+            for name in sorted(names):
+                stack.enter_context(self.connections[name])
+            with self.lock:
+                grant, borrowed = self._resolve(spec["name"])
+                if not grant or link != grant.get("reuse"):
+                    return {
+                        "connection_required": True,
+                        "requested": self.records[spec["name"]]["requested"],
+                        "message": "Wait for the owner to connect this tool in the console.",
+                    }
+                if borrowed:
+                    grant = {"fields": borrowed.for_request(spec)}
             oauth = "oauth2" in spec
             renewed = False
             if oauth and oauth2.needs_refresh(grant["tokens"]):

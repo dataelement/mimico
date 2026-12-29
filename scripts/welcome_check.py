@@ -347,10 +347,42 @@ def check(out, *, preset=True):
             pg.select_option("#connections select", "mwmbl")
             assert pg.input_value(KEY) == ""
             assert not pg.is_visible(KEY)
+            switch = pg.get_by_role("switch", name="Use Mwmbl")
+            apply = pg.locator("#connections .apply")
+            assert not switch.is_checked() and apply.is_disabled()
+            switch.check()
+            assert apply.is_enabled() and "Apply" in pg.inner_text("#search-status")
+            pg.select_option("#connections select", "brave")
+            assert not switch.is_visible() and apply.is_enabled()
+            pg.select_option("#connections select", "mwmbl")
+            assert not switch.is_checked() and apply.is_disabled()
+            switch.press("Space")
+            assert app.state.web_search.status()["provider"] == "off"
             snap("keys")
-            pg.click("#connections .apply")
+            with pg.expect_request(base + "/api/connections") as request:
+                apply.click()
+            assert request.value.post_data_json == {"provider": "mwmbl"}
             pg.wait_for_selector("#connections", state="detached")
             assert app.state.web_search.status()["provider"] == "mwmbl"
+            pg.set_viewport_size({"width": 350, "height": 750})
+            button("connect")
+            pg.select_option("#connections select", "mwmbl")
+            assert switch.is_checked() and apply.is_disabled()
+            assert pg.locator("#connections").evaluate(
+                "d => d.scrollWidth <= d.clientWidth+1"
+            )
+            snap("search-mobile")
+            switch.uncheck()
+            assert app.state.web_search.status()["provider"] == "mwmbl"
+            switch.check()
+            assert apply.is_disabled()
+            switch.uncheck()
+            with pg.expect_request(base + "/api/connections") as request:
+                apply.click()
+            assert request.value.post_data_json == {"provider": "off"}
+            pg.wait_for_selector("#connections", state="detached")
+            assert app.state.web_search.status()["provider"] == "off"
+            pg.set_viewport_size({"width": 1300, "height": 850})
             assert pg.input_value("#proposal") == "My custom edits"
             assert not host.s.all("SELECT * FROM goals")
             pg.goto(base + "/#connect/sample")

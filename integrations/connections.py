@@ -2,8 +2,10 @@
 
 import os
 import re
+from contextlib import nullcontext
 from threading import Lock
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 import httpx
 from fastapi import HTTPException, Request
@@ -13,10 +15,13 @@ from mimico.assets import valid
 from mimico.llm import ChatModel, model_limits
 from mimico.providers import configured_limits
 
+from .credential_reuse import service_policy
 from .vault import Vault
 
 
-def add_service(app, name, *, label, host, fields, configure, connected, notice=None):
+def add_service(
+    app, name, *, label, host, fields, configure, connected, notice=None, reuse=None
+):
     """A trusted extension owns its secrets. Expose only labels and status."""
     if not hasattr(app.state, "services"):
         app.state.services = {}
@@ -24,6 +29,10 @@ def add_service(app, name, *, label, host, fields, configure, connected, notice=
         raise ValueError("Duplicate or invalid connection")
     for key in fields:
         valid(key)
+    if reuse is not None:
+        if not hasattr(app.state, "service_reuse"):
+            app.state.service_reuse = {}
+        app.state.service_reuse[name] = service_policy(reuse, fields)
     app.state.services[name] = (
         {
             "id": "service/" + name,
@@ -126,6 +135,14 @@ def register(app):
     }
     app.state.connections = True
 
+    def service_status(public, connected):
+        grants = getattr(app.state, "tool_grants", None)
+        item = {**public, "active": bool(connected())}
+        if grants:
+            with lock:
+                item["dependents"] = grants.dependents(public["id"])
+        return item
+
     @app.get("/api/connections")
     def status():
         service = getattr(app.state, "web_search", None)
@@ -134,7 +151,7 @@ def register(app):
             "model": target,
             "model_defaults": default_limits,
             "services": [
-                {**public, "active": bool(connected())}
+                service_status(public, connected)
                 for public, _, connected in getattr(app.state, "services", {}).values()
             ],
             "connected": engine.model is not None,
@@ -263,19 +280,25 @@ def register(app):
         service = getattr(app.state, "services", {}).get(provider[8:])
         if not service or not isinstance(values, dict):
             raise invalid
-        public, configure, _ = service
+        public, configure, connected = service
         if values and (
             values.keys() != public["fields"].keys()
             or not all(_valid_key(key) and key for key in values.values())
         ):
             raise invalid
-        with lock:
+        grants = getattr(app.state, "tool_grants", None)
+        policy = getattr(app.state, "service_reuse", {}).get(provider[8:])
+        with grants.connections[provider] if grants else nullcontext(), lock:
             try:
                 configure(dict(values))
             except Exception:  # noqa: BLE001 - Keep plugin errors and credentials private.
                 # Never return a plugin response, exception body or credential.
                 raise invalid from None
-            record = {"host": public["host"], "fields": values} if values else None
+            record = (
+                {"host": public["host"], "fields": values, "generation": uuid4().hex}
+                if values
+                else None
+            )
             try:
                 persist(provider, record)
             except HTTPException:
@@ -285,6 +308,8 @@ def register(app):
                 except Exception:  # noqa: BLE001 - Keep plugin errors and credentials private.
                     raise HTTPException(503, "Could not restore service") from None
                 raise
+            if grants and policy:
+                grants.set_service(public, policy, connected, record)
         return {"ok": True}
 
     def tool_binding(name):
@@ -332,13 +357,18 @@ def register(app):
 
     def restore_service(name):
         public, configure, connected = app.state.services[name]
-        values = service_fields(public)
-        if values:
+        grants = getattr(app.state, "tool_grants", None)
+        policy = getattr(app.state, "service_reuse", {}).get(name)
+        with grants.connections[public["id"]] if grants else nullcontext(), lock:
+            values = service_fields(public)
+            if not values or connected():
+                return
             try:
-                if not connected():
-                    configure(dict(values))
+                configure(dict(values))
             except Exception:  # noqa: BLE001 - Keep plugin errors and credentials private.
                 raise RuntimeError("Could not restore owner service") from None
+            if grants and policy and connected():
+                grants.set_service(public, policy, connected, vault.get(public["id"]))
 
     def restore():
         # Host-configured connections have priority. Never move a saved credential

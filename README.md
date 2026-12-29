@@ -102,9 +102,10 @@ python -m mimico --extension integrations.welcome \
 [First steps](docs/first-steps.md) lets you choose a language before connecting a model. You can skip the walkthrough. The name-guessing game runs in an isolated instance. Afterwards, pick a goal card and edit the draft before submitting it. The cards cover e-commerce advertising, model optimization, industry monitoring, open source project maintenance, paper trading in US stocks, and growing an X account. Selecting a card only fills in the goal editor.
 
 - Open **Settings → Connections** or click the key in chat to enter the model URL, model ID, API key, or credentials for search and tools. The dialog shows how keys are stored and lets you remove them. Mimico tests the connection on first use. Keep secrets out of goals and chat.
-- For an API that needs a key or access token, the lead agent can create a tool. Review its method and URL on the chat card, then enter the credential in the separate form. You can replace or revoke access in **Tools**. Connecting allows repeated calls to that endpoint.
+- When the lead agent creates an HTTPS tool, review the method and URL on its chat card. Enter new credentials in the separate form or choose an existing source. Approval allows repeated calls to that endpoint. Manage access in **Tools**.
+- To reuse an API key or Bearer token, choose the original connection and select **Allow reuse** for each tool. The hostname and authentication headers must match. Service credentials are available only for `GET` requests explicitly allowed by the host. If you replace or revoke the original credentials, approve each dependent tool again.
 - For [OAuth 2.0](docs/docker.md#oauth-20), copy the callback URL from the card to the provider’s app settings and sign in on their site. Mimico renews tokens on use when the provider issues a refresh token. Approve each additional operation separately.
-- `web_search` supports Mwmbl without a key, self-hosted SearXNG, and Brave Search or Tavily with your own API key. This tool sends queries only when enabled. Review the [usage, licensing, and privacy limits](docs/first-steps.md#联网搜索与凭据) before enabling search.
+- `web_search` supports keyless Mwmbl, self-hosted SearXNG and Brave Search or Tavily with your own key. Mwmbl is off by default. In **Connections**, turn on **Use Mwmbl** and select **Apply**. Selecting another provider leaves the current one active until you apply the change. Review the [usage, licensing, and privacy limits](docs/first-steps.md#联网搜索与凭据) before enabling search.
 
 ## Connect a model
 

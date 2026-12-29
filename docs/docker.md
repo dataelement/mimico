@@ -50,6 +50,8 @@ The [OAuth adapter](../integrations/oauth2.py) supports authorization code with 
 
 The lead agent can request an API key or an existing Bearer access token for a fixed HTTPS operation. Review the domain, path and method in the chat card before connecting. The agent controls query parameters and JSON bodies and may call that operation repeatedly. Only authorize services you trust. The host adds the headers, checks the public IP on every call, and does not follow redirects. Credentials stay in the vault. The tool definition and connection status are visible. Use **Tools** to replace or revoke access.
 
+When the host, header names and authentication schemes match, you can select a previously connected tool and approve reuse. The vault stores a reference to the original credential. Revoking one dependent tool leaves the others connected. Replacing or revoking the source requires a new approval for every dependent. Model and search keys are excluded. A trusted extension can opt in through [`add_service`](../integrations/connections.py) by specifying `reuse` with one public `host` and a `headers` mapping from each service field to its API key header. Only GET operations on that host qualify.
+
 The console loads the connection, search and onboarding extensions. The `web_search` tool starts disabled. The server uses AES-256-GCM to encrypt the model address, ID and key, paid search credentials, configured tool tokens and registered service fields. The host decrypts them in memory before scheduling work. Removing a connection clears the current saved credential. It does not revoke credentials at the provider or erase backups.
 
 | Default volume | Contents |
