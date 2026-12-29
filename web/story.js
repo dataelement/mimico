@@ -17,8 +17,9 @@ const timerWake = /^(?:clock: )*Wake requested$/;
 const wakeSource = /^(?:human|root|clock): /;
 const goalPrefix = /^目标 #(\d+) · /;
 
+export const modelRetry = "DSH · resume the interrupted model step";
 export function alarmReason(value) {
-  if (value === "DSH · resume the interrupted model step")
+  if (value === modelRetry)
     return t("恢复模型请求");
   return value === "定时检查目标" ? t(value) : value;
 }

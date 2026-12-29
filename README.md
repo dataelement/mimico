@@ -62,7 +62,7 @@ The Docker image pins SDK version 0.3.0rc2. The service needs access to the loca
 
 Open the [local console](http://127.0.0.1:3000/). The interface defaults to English. Use the globe in the upper right to switch between English, 简体中文, 日本語, Español, and Français. Your browser remembers your choice.
 
-The home screen shows a floating island. Click the grid in the upper right or press **Ctrl+K** or **⌘K** to open **More**.
+The home screen shows a floating island. Hover over, click, or tap the grid in the upper right to open **More**. You can also press **Ctrl+K** or **⌘K**.
 
 1. Choose **More → Examples**. Under **Home solar & storage**, click **Run example** to compare batteries with capacities of 0, 4, and 8 kWh.
 2. Click the dashboard to open it in a new tab (`#board/<version>`). Adjust the battery capacity. See how much power the household buys from the grid in the evening and what it costs. Trying different values leaves the saved settings intact.
@@ -76,11 +76,13 @@ To let Mimico decide how to approach an example, [connect a model](#connect-a-mo
 
 Once a model is connected, click **Chat with Mimico** at the bottom of the home screen or click the character on the island. Select **New goal**, type your goal, and press **Enter** to submit. Use **Shift+Enter** for a new line.
 
+Chat shows a summary of current work and the next scheduled wake-up. Open **More → Schedule** (`#schedule`) to see which agents are working, when each will wake up in your local time, and why. The list marks automatic retries and groups paused schedules separately. Click the status in the upper left of the home screen to see details, pause work, or resume it.
+
 To guide the work, switch to **Chat** or leave feedback on a specific step in a replay. On a dashboard, select text or a number and click **Quote in feedback**. You can edit the message before sending it. Mimico includes the dashboard name and version, shows delivery status, and displays the lead agent’s progress. When a new dashboard version is ready, you choose when to switch.
 
 Click the wooden sign to see the island’s agents, tools, and dashboards. Click an agent to inspect its task and status. A workshop appears when a tool is published or an external API is connected. The observatory opens dashboards that Mimico builds. Examples and stopped agents stay off the island.
 
-Mimico can initiate a conversation. The chat button lights up when you have an unread message. Mimico can also display a short note or a pixel animation it draws above its head. Click the status in the upper left to pause or resume work. Open **More** to inspect the timeline, manage agents, and review memory and tools.
+Mimico can initiate a conversation. The chat button lights up when you have an unread message. Mimico can also display a short note or a pixel animation it draws above its head. Open **More** to inspect the timeline, manage agents, and review memory and tools.
 
 ## Onboarding, web search, and connections
 

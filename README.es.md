@@ -62,7 +62,7 @@ La imagen se construye con la versión fija 0.3.0rc2 del SDK. El proceso del ser
 
 Abre la [consola local](http://127.0.0.1:3000/). Para esta primera prueba no necesitas un modelo. La interfaz se abre en inglés de forma predeterminada. El botón del globo terráqueo, arriba a la derecha, permite elegir entre English, 简体中文, 日本語, Español y Français. La selección se guarda en el navegador actual. Las instrucciones que siguen corresponden a la interfaz en español.
 
-La página de inicio muestra una isla flotante a pantalla completa. El botón de la cuadrícula, arriba a la derecha, abre el menú «Más», desde el que puedes acceder a las distintas páginas de la consola. También puedes abrirlo con Ctrl + K o ⌘ + K.
+La página de inicio muestra una isla flotante a pantalla completa. Para abrir «Más», pasa el cursor sobre la cuadrícula de arriba a la derecha, haz clic en ella o tócala. También puedes pulsar Ctrl + K o ⌘ + K.
 
 1. Abre «Más → Ejemplos» y pulsa «Ejecutar ejemplo» en «Energía solar en casa». La misma página muestra los resultados y compara las opciones de 0, 4 y 8 kWh de almacenamiento.
 2. Pulsa el panel para abrirlo en una pestaña nueva (`#board/<versión>`). Ajusta la capacidad de la batería y comprueba cómo cambian los valores de «Compra nocturna (kWh)» y «Coste diario». La simulación conserva la configuración guardada.
@@ -76,11 +76,13 @@ Si pulsas «Fijar como objetivo» y confirmas el envío, el agente principal tom
 
 Cuando hayas conectado un modelo, pulsa «Chatear con Mimico» en la parte inferior de la página de inicio o haz clic en el personaje de Mimico. Elige «Nuevo objetivo», escribe lo que quieres conseguir y pulsa Enter para enviarlo. Usa Shift + Enter para insertar un salto de línea.
 
+El chat resume la actividad actual y la próxima activación. En «Más → Programación» (`#schedule`) puedes ver qué agentes están trabajando, a qué hora local volverá a activarse cada uno y por qué. La lista identifica los reintentos automáticos y muestra por separado las activaciones en pausa. Pulsa el indicador de estado en la esquina superior izquierda de la página de inicio para ver los detalles, pausar el trabajo o reanudarlo.
+
 Si quieres cambiar de rumbo, envía un mensaje en «Chat» o comenta un paso concreto de la reproducción. También puedes seleccionar texto o cifras en un panel y pulsar «Citar en el comentario» para editar el mensaje antes de enviarlo. Mimico incluye automáticamente el nombre y la versión del panel. La página muestra el estado de entrega y los avances posteriores del agente principal. Cuando se publica una nueva versión del panel, tú decides cuándo cambiar a ella.
 
 Pulsa el letrero de madera de la isla para ver los compañeros, las herramientas y los paneles. Cuando crees un agente, pulsa su avatar para consultar su tarea y su estado. El «Taller de herramientas» aparece en la isla al publicar una herramienta o conectar una API externa. Los paneles que crees y publiques se pueden abrir desde el «Observatorio de paneles». Los ejemplos y los compañeros detenidos no se contabilizan en la isla.
 
-Mimico puede escribirte por iniciativa propia. Si tienes mensajes sin leer, se ilumina el botón del chat en la página de inicio. También puede mostrar brevemente sobre su cabeza una frase y una animación de píxeles que él mismo ha dibujado. Pulsa el indicador de estado de la esquina superior izquierda para pausar o reanudar el trabajo. En «Más» puedes consultar la cronología, gestionar agentes y revisar la memoria y las herramientas.
+Mimico puede escribirte por iniciativa propia. Si tienes mensajes sin leer, se ilumina el botón del chat en la página de inicio. También puede mostrar brevemente sobre su cabeza una frase y una animación de píxeles que él mismo ha dibujado. En «Más» puedes consultar la cronología, gestionar agentes y revisar la memoria y las herramientas.
 
 ## Primeros pasos, búsqueda web y conexiones
 

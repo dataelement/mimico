@@ -11,9 +11,11 @@
   gap: 10px;
 }
 .identity {
+  min-width: 0;
   gap: 24px;
 }
 #island-status {
+  min-width: 0;
   font-size: 13px;
   font-weight: 500;
   color: #e1deef;
@@ -39,8 +41,7 @@
 .locale-option[aria-pressed="true"] {
   color: var(--lime);
 }
-body:not([data-page="home"]) #island-status,
-body[data-page="home"] nav {
+body:not([data-page="home"]) #island-status {
   display: none;
 }
 body[data-page="home"] #bar {
@@ -54,6 +55,8 @@ body[data-page="home"] #bar {
   height: auto;
   padding: clamp(18px, 3.6vh, 42px) clamp(18px, 4vw, 68px);
   background: linear-gradient(#0e0a1f85, transparent);
+  border: 0;
+  backdrop-filter: none;
   pointer-events: none;
 }
 body[data-page="home"] #bar > * {
@@ -209,6 +212,10 @@ body[data-page="home"] .hero:after {
   font-weight: 650;
   gap: 8px;
 }
+#chat-status {
+  padding: 0;
+  border-radius: 20px;
+}
 .speaker img {
   width: 33px;
   image-rendering: pixelated;
@@ -347,18 +354,12 @@ body[data-page="home"] .hero:after {
   max-width: 880px;
   margin: 0 auto 20px;
 }
-#view .title,
 .grid .between {
   flex-wrap: wrap;
 }
-#view .title .actions {
-  flex-wrap: wrap;
-}
-#view .title p,
 .card p,
 .entry p,
 .row p,
-.title h1,
 .empty {
   overflow-wrap: anywhere;
 }
@@ -373,13 +374,6 @@ body[data-page="home"] .hero:after {
   }
 }
 @media (max-width: 760px) {
-  #bar {
-    display: flex;
-    justify-content: space-between;
-  }
-  #bar nav {
-    display: none;
-  }
   .identity {
     gap: 9px;
   }
@@ -435,9 +429,6 @@ body[data-page="home"] .hero:after {
   }
   .playbar input {
     min-width: 48px;
-  }
-  #view .title h1 {
-    font-size: 25px;
   }
 }
 @media (max-height: 540px) {
@@ -549,5 +540,73 @@ body:has(#island-chat.compact:not([hidden])) #bar {
   #island-chat .actions button,
   #island-chat .actions a {
     padding: 7px;
+  }
+}
+
+/* Keep the next action visible without taking focus away from the conversation. */
+.status-preview {
+  max-width: 30vw;
+  padding-left: 12px;
+  margin-left: 5px;
+  border-left: 1px solid #bab0d544;
+  color: #c7c1de;
+}
+.plan-preview {
+  width: 100%;
+  flex: none;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  padding: 7px 10px;
+  border-color: #c5b3fd17;
+  background: #aa96f510;
+  color: #c7c0da;
+}
+.plan-preview:hover {
+  background: #aa96f51c;
+}
+.plan-line,
+.plan-list h2,
+.plan-step {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.plan-line + .plan-line {
+  margin-top: 4px;
+}
+.plan-line strong {
+  color: #e7dfff;
+  font-weight: 550;
+  flex-shrink: 0;
+  max-width: calc(100% - 24px);
+}
+.plan-line svg,
+.plan-list h2 svg {
+  color: var(--purple);
+}
+.plan-line > span {
+  padding-left: 10px;
+  border-left: 1px solid #c6b9f23d;
+}
+#msg .plan-preview {
+  margin-bottom: 4px;
+}
+#island-chat.compact .plan-preview {
+  display: none;
+}
+@media (max-width: 760px) {
+  .status-preview {
+    display: none;
+  }
+  .plan-line {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .plan-line > span {
+    width: 100%;
+    padding-left: 24px;
+    border: none;
   }
 }

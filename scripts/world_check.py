@@ -160,11 +160,38 @@ def check():
         )
         page.fill("#direction", "正在输入的目标")
         data = sample(1)
-        data["agents"][0]["status"] = "sleeping"
+        data["agents"][0].update(status="sleeping", due=1800000300, reason="检查进度")
+        data["agents"][-1].update(status="sleeping", due=1800000200, reason="核对 <b> 读数")
         page.wait_for_selector(".companion")
         assert not page.is_visible("#expression")
         assert page.input_value("#direction") == "正在输入的目标"
         assert page.locator(".island-marker").count() == 4
+        # Inspect the real queue during a chat without sending the draft or a wake.
+        preview = page.locator(".plan-preview")
+        assert "核对 <b> 读数" in preview.inner_text()
+        preview.click()
+        plan = page.locator("#live-plan")
+        assert plan.locator("li p").all_text_contents() == ["核对 <b> 读数", "检查进度"]
+        assert plan.locator("li b").count() == 0
+        data["agents"][-1].update(due=1800000500, reason="延后核对")
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        plan.get_by_text("延后核对").wait_for()
+        assert plan.locator("li p").all_text_contents() == ["检查进度", "延后核对"]
+        page.keyboard.press("Escape")
+        assert page.input_value("#direction") == "正在输入的目标"
+        assert "检查进度" in preview.inner_text()
+        data["agents"][-1].update(status="paused")
+        data["agents"][0].update(status="running", ts=4, due=None)
+        data["events"].insert(
+            0, dict(id=6, ts=6, agent="root", kind="call", text="bash")
+        )
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_selector('.plan-preview:has-text("运行命令")')
+        assert "检查进度" not in preview.inner_text()
+        preview.click()
+        assert plan.locator("ol.suspended li p").inner_text() == "延后核对"
+        assert "暂无定时计划" in plan.inner_text()
+        page.keyboard.press("Escape")
         page.keyboard.press("Escape")
         page.click(".companion")
         assert "核实用电量" in page.inner_text("dialog")

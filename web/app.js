@@ -1,3 +1,5 @@
+import { schedule, summary, localTime, timeZone } from "./schedule.js";
+import { bindNavigation } from "./navigation.js";
 import { goalIdeas, ideaCards, bindIdeas } from "./goal-ideas.js";
 import {
   connectionTitle,
@@ -13,7 +15,6 @@ import {
   stepText,
   stepName,
   systemText,
-  wakeText,
 } from "./story.js";
 import { islandDirectory, islandMarkers, locations } from "./world.js";
 import { runtimeLabel, runtimeOptions, dshDetails } from "./runtime-ui.js";
@@ -33,6 +34,7 @@ const paths = {
   key: "M13 11a5 5 0 1 1 2 2L7 21H3v-4l2-2h3v-3h3zM17 7h.1",
   language:
     "M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20Z",
+  schedule: "M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M8 15h3",
   activity: "M3 12a9 9 0 1 1 9 9M3 5v7h6M12 7v5l4 2",
 
   home: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -101,6 +103,7 @@ function boardLink(id, label, cls = "btn primary", content) {
 const titles = {
   home: t("此刻"),
   activity: t("最近进展"),
+  schedule: t("运行计划"),
   board: t("业务看板"),
   goals: t("目标"),
   agents: t("智能体"),
@@ -164,14 +167,16 @@ const color = (s) =>
           : "muted";
 const badge = (s, label = statuses[s] || s) =>
   `<span class="badge ${color(s)}"><i class="dot"></i>${esc(label)}</span>`;
-const title = (h, p, b = "") =>
-  `<div class="title"><div><h1>${h}</h1><p class="sub">${p}</p></div><div class="actions">${b}</div></div>`;
+const toolbar = (left, actions) =>
+  `<div class="toolbar">${left}<div class="actions">${actions}</div></div>`;
+const hint = (text) => `<p class="sub">${esc(text)}</p>`;
 const head = (k, right = "", text = titles[k]) =>
   `<div class="sectionHead"><h2>${ic(k)}${esc(text)}</h2>${right}</div>`;
 const empty = (icon, h, p, action = "") =>
   `<div class="empty">${box(icon)}<b>${h}</b><small>${p}</small>${action}</div>`;
 const newGoal = btn(t("新建目标"), "goal", "primary", "plus");
 let state,
+  plan,
   root,
   assets,
   route = "",
@@ -270,39 +275,38 @@ const current = () =>
       ? location.hash.slice(1)
       : "home";
 
+const navigation = bindNavigation($("#menu-anchor"));
 function nav() {
   document.body.dataset.page = route;
   if ($("#bar").hidden) return;
-  document.querySelectorAll("#bar a").forEach((el) => {
-    const on = el.hash === "#" + route;
-    el.classList.toggle("active", on);
-    if (on) el.setAttribute("aria-current", "page");
+  $("#page-title").hidden = route === "home";
+  $("#page-title").textContent = titles[route];
+  const panel = $("#main-menu");
+  // Keep focus and scroll position when the state poll refreshes the header.
+  if (!panel.childElementCount) {
+    const more = $('[data-cmd="menu"]');
+    more.innerHTML = ic("menu", 21);
+    more.setAttribute("aria-label", t("更多"));
+    const switcher = $('#right [data-cmd="language"]');
+    switcher.title = t("语言");
+    switcher.setAttribute("aria-label", switcher.title);
+    switcher.innerHTML =
+      ic("language", 18) + "<span>" + lang.toUpperCase() + "</span>";
+    $(".brand").setAttribute("aria-label", t("Mimico 首页"));
+    panel.setAttribute("aria-label", t("主导航"));
+    panel.innerHTML = menuLinks();
+  }
+  for (const el of panel.querySelectorAll("a")) {
+    if (el.hash === "#" + route) el.setAttribute("aria-current", "page");
     else el.removeAttribute("aria-current");
-  });
-  const more = $('#right [data-cmd="menu"]');
-  more.classList.toggle(
-    "active",
-    !["home", "goals", "board", "chat"].includes(route),
-  );
-  more.innerHTML = ic("menu", 21);
-  more.title = t("更多");
-  more.setAttribute("aria-label", more.title);
-  const switcher = $('#right [data-cmd="language"]');
-  switcher.title = t("语言");
-  switcher.setAttribute("aria-label", switcher.title);
-  switcher.innerHTML =
-    ic("language", 18) + "<span>" + lang.toUpperCase() + "</span>";
-  $("#island-status").innerHTML =
-    `<i class="dot ${color(root.status)}"></i>${statusNow()}${ic("chevron", 14)}`;
-  $("#island-status").title = t("运行状态");
-  $(".brand").setAttribute("aria-label", t("Mimico 首页"));
-  $("nav").setAttribute("aria-label", t("主导航"));
-  $("nav").innerHTML = ["home", "goals", "board"]
-    .map(
-      (key) =>
-        `<a href="#${key}" class="${route === key ? "active" : ""}" ${route === key ? 'aria-current="page"' : ""}>${titles[key]}</a>`,
-    )
-    .join("");
+  }
+  if (route === "home") {
+    const status = $("#island-status");
+    const line = summary(plan)[0];
+    const preview = line.label === statusNow() ? "" : `<span class="status-preview cut">${esc(line.label)}</span>`;
+    status.innerHTML = `<i class="dot ${color(root.status)}"></i><span class="cut">${statusNow()}</span>${preview}${ic("chevron", 14)}`;
+    status.title = titles.schedule;
+  }
 }
 function languageMenu() {
   modal(
@@ -322,25 +326,64 @@ function startLink() {
     ? `<a class="row" href="${esc(state.start_page)}">${ic("play")}<span class="grow">${t("初次体验")}</span>${ic("next", 15)}</a>`
     : "";
 }
-function menu() {
+function menuLinks() {
   const links = (keys) =>
-    keys
-      .map(
-        (key) =>
-          `<a class="row ${key === route ? "here" : ""}" href="#${key}">${ic(key)}<span class="grow">${titles[key]}</span>${ic("next", 15)}</a>`,
-      )
-      .join("");
-  modal(
-    t("更多"),
-    `<div class="menu-list">${links(["goals", "activity", "board", "examples", "chat", "log"])}${startLink()}<h3>${t("管理")}</h3>${links(["agents", "brain", "tools", "settings"])}</div>`,
+    keys.map((key) => `<a href="#${key}">${ic(key, 17)}${titles[key]}</a>`).join("");
+  const guide = state.start_page
+    ? `<a href="${esc(state.start_page)}">${ic("play", 17)}${t("初次体验")}</a>`
+    : "";
+  return (
+    links(["home", "goals", "schedule", "activity", "board", "chat"]) +
+    "<hr>" + links(["examples", "log"]) + guide +
+    "<hr>" + links(["agents", "brain", "tools", "settings"])
   );
 }
+// Both chat surfaces show the same live summary without changing the draft.
+function planButton() {
+  return `<button type="button" class="plan-preview" data-cmd="statusmenu"
+    aria-haspopup="dialog" title="${titles.schedule}"></button>`;
+}
+function updatePlanButton() {
+  const button = $(".plan-preview");
+  if (!button) return;
+  const lines = summary(plan, route === "chat" ? chatAgent : "root");
+  button.innerHTML = `<span class="grow">${lines.map(({ icon, label, detail }) =>
+    `<span class="plan-line">${ic(icon, 15)}<strong class="cut">${esc(label)}</strong>${detail ? `<span class="cut">${esc(detail)}</span>` : ""}</span>`
+  ).join("")}</span>${ic("next", 15)}`;
+}
+function schedulePanel() {
+  const current = plan.current.map(({ agent, label, subject, event }) =>
+    `<div class="plan-agent">
+      <div class="between"><strong>${esc(agent.name)}</strong>${badge(agent.status)}</div>
+      ${subject ? `<p>${esc(subject)}</p>` : ""}
+      ${label ? `<div class="plan-step">${ic("log", 15)} ${esc(label)}${event ? `<time>${fmt(event.ts)}</time>` : ""}</div>`
+        : `<p class="sub">${esc(statusText())}</p>`}
+    </div>`
+  ).join("");
+  const alarms = (items) => items.map(({ agent, due, retry, reason, ready }) => {
+    const tags = [agent.name];
+    if (retry) tags.push(t("自动重试"));
+    if (items === plan.suspended) tags.push(statuses[agent.status]);
+    else if (ready) tags.push(t("等待调度"));
+    return `<li><time datetime="${new Date(due * 1000).toISOString()}">${localTime(due)}</time>
+      <div><small>${esc(tags.join(" · "))}</small><p>${esc(reason)}</p></div></li>`;
+  }).join("");
+  const { upcoming, suspended } = plan;
+  return `<section class="plan-list">
+    <h2>${ic("log")}${t("此刻")}</h2>
+    ${current}
+    <h2>${ic("clock")}${t("定时计划")}<small>${esc(timeZone)}</small></h2>
+    ${upcoming.length ? `<ol>${alarms(upcoming)}</ol>` : `<p class="muted">${t("暂无定时计划")}</p>`}
+    ${suspended.length ? `<h2>${ic("pause")}${t("已暂停")}</h2><ol class="suspended">${alarms(suspended)}</ol>` : ""}
+  </section>`;
+}
+const leadControls = () => controls(root) + btn(t("给我反馈"), "feedback", "primary", "feedback");
 function rootMenu() {
   modal(
-    "Mimico",
-    `<div class="pad list"><div class="between"><img alt="" src="art/avatar.svg" width="55">${badge(root.status)}</div>
- <p>${esc(statusText())}</p><div class="actions">${controls(root)}${btn(t("给我反馈"), "feedback", "primary", "feedback")}</div></div>
- <a href="#brain" class="row">${ic("brain")}<span class="grow">${t("主脑与记忆")}</span>${ic("next")}</a>`,
+    titles.schedule,
+    `<div class="pad list"><div id="live-plan">${schedulePanel()}</div>
+      <div class="actions" id="lead-controls">${leadControls()}</div></div>
+     <a href="#brain" class="row">${ic("brain")}<span class="grow">${t("主脑与记忆")}</span>${ic("next")}</a>`,
   );
 }
 function statusText() {
@@ -348,12 +391,7 @@ function statusText() {
     return t("已经暂停。收到的目标和留言会在继续后处理。");
   if (root.status === "error")
     return systemText(root.result) || t("上次工作中断，请先查看详情。");
-  if (root.status === "sleeping")
-    return (
-      t("下次唤醒时间为 ") + fmt(root.due) + t("。有新消息时我会提前醒来。")
-    );
-  if (["running", "queued"].includes(root.status))
-    return t("我正在工作。现在发送的反馈，会在下一步决策前读到。");
+  if (root.status === "sleeping") return t("有新消息时我会提前醒来。");
   return t("有了新目标或反馈，我就会醒来。");
 }
 function artwork() {
@@ -464,8 +502,9 @@ function home() {
   <div id="expression" role="status" hidden></div>
   <button id="talk-open" data-cmd="talk" aria-expanded="false" aria-controls="island-chat">${ic("chat", 22)}<span></span></button>
   <section id="island-chat" class="panel" aria-label="${t("对话")}" hidden>
-    <div class="between"><div class="speaker"><img src="art/avatar.svg" alt="">Mimico <span id="chat-status"></span></div>
+    <div class="between"><div class="speaker"><img src="art/avatar.svg" alt="">Mimico <button type="button" class="ghost" id="chat-status" aria-haspopup="dialog" title="${titles.schedule}" data-cmd="statusmenu"></button></div>
     <div class="actions">${connectionsButton()}<a class="ghost" href="#chat" aria-label="${t("完整对话")}" title="${t("完整对话")}">${ic("goto", 18)}</a>${btn(t("关闭"), "talk", "ghost", "x")}</div></div>
+    ${planButton()}
     <div id="transcript" class="list" role="log"></div>
     ${firstGoal() ? ideaCards(lang) : ""}
     <form id="intention">
@@ -582,6 +621,7 @@ function updateHome() {
       ? t("Mimico 给你发了消息")
       : t("和 Mimico 对话");
   $("#chat-status").innerHTML = badge(root.status);
+  if (openChat) updatePlanButton();
 }
 function mode(value) {
   const field = $("#direction");
@@ -688,9 +728,8 @@ function bindHome() {
 function activity() {
   activities = stories(state);
   return (
-    title(
-      t("最近进展"),
-      t("选择一段活动，查看主脑采取的行动与结果。"),
+    toolbar(
+      hint(t("选择一段活动，查看主脑采取的行动与结果。")),
       link(t("全部记录"), "log"),
     ) +
     (player ? playerShell() : "") +
@@ -829,11 +868,10 @@ function applications(example = false) {
     ? state.examples
     : assets.filter((a) => a.kind === "app");
   return (
-    title(
-      example ? t("示例库") : t("业务看板"),
-      example
+    toolbar(
+      hint(example
         ? t("用模拟数据体验一次完整的任务。")
-        : t("打开看板查看进展，或告诉 Mimico 你还想看什么。"),
+        : t("打开看板查看进展，或告诉 Mimico 你还想看什么。")),
       example
         ? link(t("已添加的看板"), "board")
         : link(t("示例库"), "examples") +
@@ -942,9 +980,8 @@ function bindBoard(a) {
 function agents() {
   const dev = state.relay.devices;
   return (
-    title(
-      t("智能体"),
-      t("主脑可自行创建、唤醒和管理子智能体。"),
+    toolbar(
+      hint(t("主脑可自行创建、唤醒和管理子智能体。")),
       btn(t("创建智能体"), "spawn", "primary", "plus"),
     ) +
     '<div class="list"><div class="card">' +
@@ -999,20 +1036,15 @@ function tools() {
   const dsh = root.runtime === "dsh";
   const connections = state.tool_connections || [];
   return (
-    title(
-      t("工具"),
-      t("检查程序源代码、分配使用权，或切换到先前验证过的版本。"),
-      btn(t("新建工具"), "newtool", "primary", "plus"),
-    ) +
-    tabs(
-      {
+    toolbar(
+      tabs({
         "": t("全部"),
         tool: t("自建工具"),
         app: t("业务应用"),
         ...(dsh ? {} : { runtime: t("运行程序") }),
         history: t("历史版本"),
-      },
-      filter,
+      }, filter),
+      btn(t("新建工具"), "newtool", "primary", "plus"),
     ) +
     '<div class="list"><div class="card">' +
     ((filter === "history" ? state.assets : assets)
@@ -1052,19 +1084,11 @@ function brain() {
   const dsh = a.runtime === "dsh";
   const version = !dsh && assets.find((v) => v.name === "runtime-" + a.id);
   return (
-    title(
-      t("主脑与记忆"),
-      dsh
-        ? t("查看唤醒记录、模型调用和插件配置。")
-        : t("检查上下文、运行程序和编辑历史。"),
+    toolbar(
+      tabs(Object.fromEntries(internal.map((a) => [a.id, a.name])), a.id, "brain"),
       dsh
         ? mono("DeepSeek Harness")
         : btn(t("查看上下文"), "context:" + a.id, "primary", "brain"),
-    ) +
-    tabs(
-      Object.fromEntries(internal.map((a) => [a.id, a.name])),
-      a.id,
-      "brain",
     ) +
     `<div class="list"><div class="card">${head("brain", badge(a.status), a.name)}
  <div class="pad list"><div class="between">${dsh ? "" : `<div><small>${t("上下文编辑")}</small><h3>${a.edits} ${t("次")}</h3></div>`}<div><small>${t("唤醒次数")}</small><h3>${a.wakes}</h3></div><div><small>${t("模型调用")}</small><h3>${a.turns}</h3></div></div>
@@ -1186,10 +1210,9 @@ function updateConversation(scroll = false) {
 }
 function chat() {
   return (
-    title(t("对话"), t("回复会保存在智能体的运行历史中。")) +
     tabs(personOptions(), chatAgent, "chat") +
     `<div id="talk" class="list" role="log"></div>
- <form id="msg" class="bottom"><textarea maxlength="16000" name="text" placeholder="${t("告诉 Mimico 你的观察、问题或建议…")}" required></textarea>
+ <form id="msg" class="bottom">${planButton()}<textarea maxlength="16000" name="text" placeholder="${t("告诉 Mimico 你的观察、问题或建议…")}" required></textarea>
  <div class="between">${badge(agent(chatAgent)?.status || "idle")}${connectionsButton()}<button class="primary">${ic("feedback")}${t("发送")}</button></div></form>`
   );
 }
@@ -1243,11 +1266,6 @@ function settings() {
       .map(([k, v]) => `<div class="row between">${esc(k)}${mono(v)}</div>`)
       .join("");
   return (
-    title(
-      t("设置"),
-      t("管理这个 Mimico 实例。"),
-      btn(t("语言"), "language", "", "language"),
-    ) +
     `<div class="list"><div class="card">${info([
       [t("模型"), state.model || t("未配置")],
       [t("运行状态"), statusNow()],
@@ -1292,19 +1310,22 @@ function render() {
   const pages = {
     home,
     activity,
+    schedule: () => `<div class="plan-page">
+      <div class="card pad">${schedulePanel()}</div>
+      <div class="between">${link(t("最近进展"), "activity")}${link(t("时间线"), "log")}</div>
+    </div>`,
     agents,
     board: () => applications(),
     examples: () => applications(true),
     goals: () =>
-      title(t("目标"), t("多个长期目标共享同一个主脑。"), newGoal) +
-      tabs(
-        {
+      toolbar(
+        tabs({
           "": t("全部"),
           active: t("进行中"),
           paused: t("已暂停"),
           done: t("已完成"),
-        },
-        filter,
+        }, filter),
+        newGoal,
       ) +
       '<div class="card">' +
       goalRows(state.goals.filter((x) => !filter || x.status === filter)) +
@@ -1312,7 +1333,6 @@ function render() {
     tools,
     brain,
     log: () =>
-      title(t("时间线"), t("选择事件查看调用参数、返回值和版本变化。")) +
       tabs(
         {
           "": t("全部"),
@@ -1353,6 +1373,7 @@ function render() {
       e.preventDefault();
       sendChat($("#msg textarea"), chatAgent);
     };
+    updatePlanButton();
     updateConversation(true);
   }
 }
@@ -1373,7 +1394,9 @@ async function refresh(force = false) {
   if (id <= applied) return;
   applied = id;
   const f = JSON.stringify({ ...s, time: null });
-  if (!force && f === fingerprint) return;
+  // Even if the rest of the snapshot is unchanged, an alarm may just be due.
+  if (!force && f === fingerprint &&
+      !plan?.upcoming.some((item) => !item.ready && item.due <= s.time)) return;
   const watching = $("[data-follow]")?.dataset.follow;
   const watched = (x) =>
     watching?.startsWith("agent:")
@@ -1400,7 +1423,13 @@ async function refresh(force = false) {
     }
   }
   state = localizedState(s);
+  const previousStatus = root?.status;
   root = s.agents[0];
+  plan = schedule(state);
+  if ($("#live-plan")) {
+    $("#live-plan").innerHTML = schedulePanel();
+    if (previousStatus !== root.status) $("#lead-controls").innerHTML = leadControls();
+  }
   assets = s.assets.filter((a) => a.active);
   const directory = $("[data-island]");
   if (directory) {
@@ -1441,6 +1470,7 @@ async function refresh(force = false) {
   }
   if (route === "chat" && $("#talk") && !force) {
     if (chatAgent === "root" && !document.hidden) markRead();
+    updatePlanButton();
     updateConversation();
     $("#msg .badge").outerHTML = badge(agent(chatAgent)?.status || "idle");
   } else if (route === "activity" && player && !force) {
@@ -1458,6 +1488,7 @@ const openService = (initial) =>
     { initial },
   );
 async function navigate() {
+  navigation.dismiss();
   close();
   openChat = false;
   frameVersion = null;
@@ -1700,7 +1731,6 @@ async function execute(cmd) {
     $("#direction").focus();
     return;
   }
-  if (k === "menu") return menu();
   if (k === "island") {
     return modal(
       locations[id],
@@ -2041,7 +2071,7 @@ async function execute(cmd) {
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-cmd]");
-  if (e.target.closest("#connections")) return;
+  if (e.target.closest("#connections, #menu-anchor")) return;
   if (e.target.closest('a:not([target="_blank"])') && dlg.open) close();
   if (
     player &&
@@ -2060,9 +2090,10 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if ($("#connections")) return;
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !dlg.open) {
+  if (e.key === "Escape" && navigation.escape()) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !dlg.open && !$("#bar").hidden) {
     e.preventDefault();
-    menu();
+    navigation.shortcut();
     return;
   }
   if (!dlg.open && openChat && e.key === "Escape") toggleChat(false);

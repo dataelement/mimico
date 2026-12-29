@@ -24,7 +24,7 @@
         /></a>
         <button id="island-status" data-cmd="statusmenu" class="ghost"></button>
       </div>
-      <nav aria-label="Navigation"></nav>
+      <h1 id="page-title" hidden></h1>
       <div id="right">
         <span id="network" role="status"></span>
         <button
@@ -32,7 +32,11 @@
           aria-label="Language"
           data-cmd="language"
         ></button>
-        <button class="round" aria-label="More" data-cmd="menu"></button>
+        <div id="menu-anchor">
+          <button class="round" aria-label="More" data-cmd="menu"
+            aria-expanded="false" aria-controls="main-menu"></button>
+          <nav id="main-menu" hidden></nav>
+        </div>
       </div>
     </header>
     <main id="view"><div class="loading" role="status"></div></main>

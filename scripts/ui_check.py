@@ -37,6 +37,8 @@ def run(url):
         context.set_default_timeout(20000)
         pg = context.new_page()
         pg.goto(url)
+        menu = pg.locator("#main-menu")
+        trigger = pg.locator('[data-cmd="menu"]')
 
         def click(cmd):
             pg.locator('[data-cmd="' + cmd + '"]:visible').first.click()
@@ -46,8 +48,9 @@ def run(url):
                 pg.locator("#bar .brand").click()
             else:
                 click("menu")
-                pg.locator('dialog a[href="#' + key + '"]').click()
+                menu.locator('a[href="#' + key + '"]').click()
             pg.wait_for_function("key=>document.body.dataset.page===key", arg=key)
+            assert not menu.is_visible()
 
         def submit():
             pg.locator("#editor button.primary").click()
@@ -84,8 +87,34 @@ def run(url):
         assert not pg.is_visible("#island-chat")
         assert not pg.is_visible("nav") and not pg.is_visible("#progress")
         assert pg.evaluate("document.documentElement.scrollHeight===innerHeight")
+        trigger.hover()
+        menu.wait_for()
+        assert not pg.is_visible("dialog")
+        assert trigger.get_attribute("aria-expanded") == "true"
+        menu.locator('a[href="#goals"]').click()
+        pg.wait_for_selector('body[data-page="goals"] #bar h1')
+        assert pg.inner_text("#bar h1") == "Goals"
+        assert not menu.is_visible()
+        trigger.hover()
+        menu.wait_for()
+        assert menu.locator('a[aria-current="page"]').get_attribute("href") == "#goals"
+        assert menu.locator('a[href="#schedule"]').is_visible()
+        pg.locator("#bar .brand").hover()
+        menu.wait_for(state="hidden")
+        nav("home")
         pg.click("#talk-open")
         pg.fill("#direction", "draft across languages")
+        pg.keyboard.press("Control+k")
+        menu.wait_for()
+        pg.keyboard.press("End")
+        assert pg.is_visible('#main-menu a[href="#settings"]:focus')
+        pg.keyboard.press("ArrowUp")
+        assert pg.is_visible('#main-menu a[href="#tools"]:focus')
+        pg.keyboard.press("Escape")
+        menu.wait_for(state="hidden")
+        assert trigger.evaluate("el => document.activeElement === el")
+        assert pg.is_visible("#island-chat")
+        assert pg.input_value("#direction") == "draft across languages"
         for code in ("es", "ja", "fr", "zh"):
             click("language")
             pg.locator('dialog [data-cmd="locale:' + code + '"]').click()
@@ -244,13 +273,14 @@ def run(url):
         click("close")
         nav("chat")
         pg.fill("#msg textarea", "测试接入")
-        pg.locator("#msg button").click()
+        pg.locator("#msg button.primary").click()
         pg.wait_for_selector('.mine:has-text("测试接入")')
         for width in (1350, 390):
             pg.set_viewport_size(dict(width=width, height=860))
             for k in [
                 "home",
                 "goals",
+                "schedule",
                 "board",
                 "brain",
                 "agents",
@@ -268,9 +298,12 @@ def run(url):
                 assert pg.evaluate(
                     "document.documentElement.scrollWidth<=innerWidth+1"
                 ), (width, k)
+                assert not pg.is_visible("#bar nav")
+                if k != "home":
+                    assert pg.is_visible("#bar h1"), (width, k)
+                    assert pg.inner_text("#bar h1") == pg.title().split(" · ")[0]
+                    assert not pg.is_visible("#view h1"), (width, k)
         nav("home")
-        click("menu")
-        click("close")
         click("statusmenu")
         pg.wait_for_selector('dialog [data-cmd="pause:root"]')
         click("close")
@@ -281,10 +314,30 @@ def run(url):
         pg.fill("#editor textarea", "展示最近一个月的温度曲线")
         submit()
         pg.wait_for_selector("text=展示最近一个月的温度曲线")
+        # Touch users must be able to dismiss the dropdown and reach its last link.
+        touch = b.new_page(viewport={"width": 320, "height": 480}, has_touch=True)
+        touch.on("pageerror", lambda e: errors.append(str(e)))
+        touch.goto(url)
+        touch.wait_for_selector("#talk-open")
+        touch.tap('[data-cmd="menu"]')
+        touch.wait_for_selector("#main-menu")
+        assert touch.locator("#main-menu").evaluate("""el => {
+            const r = el.getBoundingClientRect();
+            return r.left >= 0 && r.right <= innerWidth &&
+                r.top >= 0 && r.bottom <= innerHeight;
+        }""")
+        touch.touchscreen.tap(4, 4)
+        touch.wait_for_selector("#main-menu", state="hidden")
+        touch.tap('[data-cmd="menu"]')
+        touch.tap('#main-menu a[href="#settings"]')
+        touch.wait_for_selector('body[data-page="settings"] #bar h1')
+        assert not touch.is_visible("#main-menu")
+        assert touch.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        touch.close()
         b.close()
         assert not errors, errors
         print(
-            "Dashboard, tools, chat, goals, agents, context and eleven responsive routes OK"
+            "Dashboard, tools, chat, goals, agents, context and twelve responsive routes OK"
         )
 
 

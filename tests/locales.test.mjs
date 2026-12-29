@@ -54,7 +54,7 @@ test("all static interface labels have translations and preserve placeholders", 
       assert.deepEqual(slots(value), slots(key), key);
     }
   }
-  for (const page of ["app", "world", "story", "runtime-ui"]) {
+  for (const page of ["app", "world", "story", "runtime-ui", "schedule"]) {
     const source = readFileSync(
       new URL(`../web/${page}.js`, import.meta.url),
       "utf8",

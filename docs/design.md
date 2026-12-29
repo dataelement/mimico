@@ -28,6 +28,8 @@ People can give feedback through dashboards, activity records, or chat without c
 
 The lead agent can wait for a scheduled wake-up, an external result, or a message. Sending a reply does not complete a goal. [Live Context](../plugins/live-context/README.md) reports usage and limits so the agent can decide what to retain. DSH compacts the context automatically as it approaches the configured input budget. The host preserves goals, events, and action records separately.
 
+Each agent can schedule one wake-up at a time. A new time replaces its previous one. The console reads the time and reason from the scheduler. Plans mentioned only in chat stay out of the schedule.
+
 Use an always-on server for continuous work and local machines for short trials. [Docker Compose](docker.md) persists working state and the master key in separate volumes. Connections are restored before scheduling resumes. Pending model requests with a checkpoint can resume. Check the outcome of uncertain external actions before retrying.
 
 ## Keep the core general
@@ -50,3 +52,4 @@ To assess autonomy, record what people supplied in advance, where they intervene
 | v6 | [Tool authorization](../tests/test_http_tools.py) separates defining an operation from granting it access. Owners can connect a key or token in chat without editing the deployment. Existing host connections keep their permissions. |
 | v7 | [Browser authorization](../integrations/oauth_browser.py) and [token renewal](../integrations/oauth2.py) let agents build authenticated tools without receiving credentials. [Grants](../tests/test_tool_grants.py) bind each operation to one account. Existing keys and Bearer tokens still work. |
 | v8 | [Dashboard links](../scripts/ui_check.py) now open a new tab to preserve the original view. Existing links still work, and each tab keeps its own feedback draft. |
+| v9 | To help people see when work will resume, [Schedule](../web/app.js) now shows current activity and upcoming wake-ups, flags automatic retries, and lists paused entries separately. Viewing it leaves the schedule unchanged. |

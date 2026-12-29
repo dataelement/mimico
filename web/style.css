@@ -99,14 +99,14 @@ button.primary,
 .row,
 .between,
 .actions,
-.title,
+.toolbar,
 .tabs,
 .inline {
   display: flex;
   align-items: center;
 }
 .between,
-.title {
+.toolbar {
   justify-content: space-between;
   gap: 12px;
 }
@@ -150,8 +150,16 @@ small {
 small {
   font-size: 12px;
 }
-.title {
-  margin: 0 0 22px;
+.toolbar {
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.toolbar .tabs,
+.toolbar .sub {
+  margin: 0;
+}
+.toolbar .actions {
+  margin-left: auto;
 }
 .actions,
 .inline {
@@ -691,13 +699,6 @@ iframe {
   .row .actions {
     gap: 3px;
   }
-  .title {
-    flex-wrap: wrap;
-    margin-bottom: 14px;
-  }
-  .title h1 {
-    font-size: 22px;
-  }
   .card .between {
     flex-wrap: wrap;
   }
@@ -913,4 +914,66 @@ dialog:has(.oauth-provider) {
     max-width: 87%;
     padding: 10px 13px;
   }
+}
+
+.plan-page {
+  max-width: 880px;
+  margin: auto;
+}
+.plan-page .between {
+  margin-top: 10px;
+}
+.plan-list h2 {
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+.plan-list h2:not(:first-child) {
+  border-top: 1px solid #c6b9f21f;
+  padding-top: 20px;
+  margin-top: 20px;
+}
+.plan-list h2 small {
+  margin-left: auto;
+  font-weight: 400;
+}
+.plan-agent + .plan-agent {
+  margin-top: 16px;
+}
+.plan-agent p {
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
+.plan-step {
+  color: #c8baf4;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.plan-step time {
+  color: var(--muted);
+}
+.plan-list ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.plan-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 20px;
+  flex-wrap: wrap;
+}
+.plan-list li + li {
+  padding-top: 15px;
+}
+.plan-list li div {
+  flex: 1 1 220px;
+}
+.plan-list li time {
+  color: var(--lime);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  min-width: 10em;
+}
+.plan-list .suspended time {
+  color: var(--muted);
 }

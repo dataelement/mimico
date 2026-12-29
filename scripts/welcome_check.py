@@ -377,7 +377,7 @@ def check(out, *, preset=True):
             assert not host.s.all("SELECT * FROM events WHERE text LIKE '%Bearer%'")
             pg.click("#connections .dismiss")
             pg.click('[data-cmd="menu"]')
-            pg.click('dialog a[href="/welcome.html"]')
+            pg.click('#main-menu a[href="/welcome.html"]')
             step("board")
             button("finish")
             pg.goto(base + "/welcome.html#x")

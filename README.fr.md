@@ -62,7 +62,7 @@ La version du SDK est fixée à 0.3.0rc2 dans l’image. Le processus du service
 
 Ouvrez la [console locale](http://127.0.0.1:3000/). Vous pouvez faire ce premier essai sans modèle. L’interface s’affiche en anglais par défaut. Cliquez sur le globe en haut à droite pour choisir entre English, 简体中文, 日本語, Español et Français. Le navigateur mémorise votre choix. Les instructions qui suivent reprennent les libellés de l’interface en français.
 
-La page d’accueil affiche une île flottante en plein écran. Le bouton en forme de grille en haut à droite ouvre le menu « Plus », qui donne accès aux différentes pages. Vous pouvez aussi ouvrir ce menu avec Ctrl + K ou ⌘ + K.
+La page d’accueil affiche une île flottante en plein écran. Pour ouvrir « Plus », survolez la grille en haut à droite, cliquez dessus ou touchez-la. Vous pouvez aussi appuyer sur Ctrl + K ou ⌘ + K.
 
 1. Ouvrez « Plus → Exemples ». Sur la carte « Solaire et batterie à domicile », cliquez sur « Lancer l’exemple ». Vous verrez sur la même page une comparaison des scénarios sans batterie (0 kWh), avec une batterie de 4 kWh et avec une batterie de 8 kWh.
 2. Cliquez sur le tableau de bord pour l’ouvrir dans un nouvel onglet (`#board/<version>`). Faites varier la capacité de la batterie et comparez les valeurs « Achats du soir (kWh) » et « Coût par jour ». La simulation laisse la configuration enregistrée intacte.
@@ -76,11 +76,13 @@ Si vous cliquez sur « Définir comme objectif » puis validez, l’agent prin
 
 Une fois le modèle connecté, cliquez sur « Discuter avec Mimico » en bas de la page d’accueil ou sur le petit personnage. Sélectionnez « Nouvel objectif », saisissez votre objectif et appuyez sur Entrée pour l’envoyer. Utilisez Maj + Entrée pour aller à la ligne.
 
+La discussion résume le travail en cours et le prochain réveil. Ouvrez « Plus → Planification » (`#schedule`) pour voir quels agents travaillent, l’heure locale du prochain réveil de chacun et sa raison. La liste signale les nouvelles tentatives automatiques et affiche séparément les réveils en pause. Cliquez sur l’état en haut à gauche de la page d’accueil pour consulter les détails, suspendre le travail ou le reprendre.
+
 Pour réorienter le travail, envoyez un message dans « Discussion » ou commentez une étape pendant la relecture. Vous pouvez aussi sélectionner du texte ou une valeur dans un tableau de bord, cliquer sur « Citer dans le commentaire » et modifier le message avant de l’envoyer. Mimico y joint automatiquement le nom et la version du tableau de bord. La page indique si le message a été remis et affiche ensuite les progrès de l’agent principal. Lorsqu’une mise à jour du tableau de bord est disponible, vous choisissez quand passer à la nouvelle version.
 
 Cliquez sur le panneau en bois pour découvrir les compagnons, les outils et les tableaux de bord de l’île. Chaque nouvel agent y apparaît sous les traits d’un compagnon. Cliquez sur lui pour voir sa tâche et son état. L’« Atelier d’outils » apparaît dès que vous publiez un outil ou connectez une API externe. Une fois votre propre tableau de bord publié, ouvrez-le depuis l’« Observatoire des tableaux de bord ». Les exemples et les compagnons arrêtés ne figurent pas sur l’île.
 
-Mimico peut prendre l’initiative de vous écrire. Le bouton de discussion s’illumine sur la page d’accueil quand un message attend d’être lu. Mimico peut aussi afficher brièvement au-dessus de sa tête une phrase et une animation en pixel art qu’il a dessinée. Cliquez sur l’état en haut à gauche pour suspendre ou reprendre le travail. Le menu « Plus » permet de consulter la chronologie, de gérer les agents et d’examiner la mémoire et les outils.
+Mimico peut prendre l’initiative de vous écrire. Le bouton de discussion s’illumine sur la page d’accueil quand un message attend d’être lu. Mimico peut aussi afficher brièvement au-dessus de sa tête une phrase et une animation en pixel art qu’il a dessinée. Le menu « Plus » permet de consulter la chronologie, de gérer les agents et d’examiner la mémoire et les outils.
 
 ## Premiers pas, recherche sur le Web et connexions
 
