@@ -20,6 +20,15 @@ import { islandDirectory, islandMarkers, locations } from "./world.js";
 import { runtimeLabel, runtimeOptions, dshDetails } from "./runtime-ui.js";
 import { renderMarkdown } from "./markdown.js";
 import { Outbox } from "./outbox.js";
+import {
+  appendImages,
+  attachmentButton,
+  bindImages,
+  imageError,
+  imagePayload,
+  submissionId,
+  watchPreviews,
+} from "./chat-images.js";
 import { oauthReturn } from "./oauth.js";
 import {
   pendingConnections,
@@ -31,6 +40,7 @@ const outbox = new Outbox();
 const $ = (q) => document.querySelector(q),
   dlg = $("dialog");
 const paths = {
+  clip: "m20 11-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.9-2.8l8.6-8.5",
   key: "M13 11a5 5 0 1 1 2 2L7 21H3v-4l2-2h3v-3h3zM17 7h.1",
   language:
     "M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20Z",
@@ -204,7 +214,7 @@ async function api(url, data) {
     const obj = await r.json().catch(() => ({}));
     throw Error(
       typeof obj.detail == "string"
-        ? systemText(obj.detail)
+        ? imageError(obj.detail) || systemText(obj.detail)
         : t("请求失败 ") + r.status,
     );
   }
@@ -508,9 +518,10 @@ function home() {
     <div id="transcript" class="list" role="log"></div>
     ${firstGoal() ? ideaCards(lang) : ""}
     <form id="intention">
+      <div class="image-tray" hidden></div>
       <textarea required id="direction" maxlength="16000" rows="2"></textarea>
       <div class="between"><div class="composer-modes">${btn(t("对话"), "compose:chat", "tiny", "chat")}${btn(t("新建目标"), "compose:goal", "tiny", "goals")}</div>
-      <button class="primary send" title="${t("发送")}" aria-label="${t("发送")}">${ic("arrow", 19)}</button></div>
+      <div class="send-actions">${attachmentButton(ic)}<button class="primary send" title="${t("发送")}" aria-label="${t("发送")}">${ic("arrow", 19)}</button></div></div>
     </form>
     <div class="model-note" ${state.model ? "hidden" : ""}>${link(t("配置模型"), "settings")}${link(t("试试示例"), "examples")}</div>
   </section>
@@ -519,7 +530,22 @@ function home() {
 let composing = "chat",
   openChat = false,
   readContact = "";
-const drafts = { chat: "", goal: "" };
+// Share the lead agent's draft across both chat surfaces. A different
+// recipient or the goal composer must never inherit those attachments.
+const drafts = { chat: { text: "", files: [] }, goal: { text: "", files: [] } };
+const agentDrafts = new Map([["root", drafts.chat]]);
+function chatDraft(recipient) {
+  if (!agentDrafts.has(recipient)) agentDrafts.set(recipient, { text: "", files: [] });
+  return agentDrafts.get(recipient);
+}
+function bindComposer(field, draft, recipient) {
+  field.value = draft.text;
+  field.oninput = () => {
+    if (draft.text !== field.value) draft.client_id = undefined;
+    draft.text = field.value;
+  };
+  bindImages(field.form, draft, agent(recipient), draft === drafts.goal, { toast, modal, ic });
+}
 try {
   readContact = localStorage.getItem("mimico.readContact") || "";
 } catch {}
@@ -532,14 +558,24 @@ function markRead() {
 }
 // Both chat surfaces use the same in-memory sends and server receipts.
 async function sendChat(field, recipient) {
+  const draft = chatDraft(recipient);
+  const { files } = draft;
   const text = field.value;
-  if (!text.trim()) return;
-  const message = outbox.add(recipient, text, state.events);
-  field.value = "";
-  if (field.id === "direction") drafts.chat = "";
+  if (!text.trim() && !files.length) return;
+  // Reuse the ID for an unchanged retry after a lost response.
+  const attachment = files.length
+    ? { files, client_id: draft.client_id ?? submissionId() }
+    : undefined;
+  const message = outbox.add(recipient, text, state.events, attachment);
+  draft.text = "";
+  draft.files = [];
+  draft.client_id = undefined;
+  bindComposer(field, draft, recipient);
   updateConversation(true);
   try {
-    const ack = await api("action/feedback", { agent: recipient, text });
+    const ack = files.length
+      ? await api("chat", await imagePayload(recipient, "feedback", text, files, message.client_id))
+      : await api("action/feedback", { agent: recipient, text });
     if (!Number.isSafeInteger(ack?.event_id)) throw Error(t("未确认送达"));
     message.id = ack.event_id;
     message.delivery = "";
@@ -625,9 +661,9 @@ function updateHome() {
 }
 function mode(value) {
   const field = $("#direction");
-  drafts[composing] = field.value;
+  if (field.readOnly) return;
   composing = value;
-  field.value = drafts[composing];
+  bindComposer(field, drafts[composing], "root");
   updateHome();
   field.maxLength = composing === "chat" ? 16000 : 3000;
   field.placeholder =
@@ -677,17 +713,15 @@ function bindHome() {
       composing = item.mode === "goal" ? "goal" : "chat";
       openChat = item.open === true;
       for (const key of ["chat", "goal"])
-        if (typeof item[key] === "string") drafts[key] = item[key];
+        if (typeof item[key] === "string") drafts[key].text = item[key];
     }
   } catch {
     /* Session storage can be unavailable. */
   }
   const form = $("#intention"),
     field = $("#direction");
-  field.value = drafts[composing];
   mode(composing);
   if ($("#island-chat .goal-ideas")) bindIdeas($("#island-chat"), field, lang);
-  field.oninput = () => (drafts[composing] = field.value);
   field.onkeydown = (e) => {
     if (
       e.key === "Enter" &&
@@ -701,13 +735,21 @@ function bindHome() {
   };
   form.onsubmit = async (e) => {
     e.preventDefault();
-    if (field.readOnly || !field.value.trim()) return;
+    if (field.readOnly) return;
     if (composing === "chat") return sendChat(field, "root");
+    if (!field.value.trim()) return toast(t("请为目标添加文字说明。"));
+    const { files } = drafts.goal;
     field.readOnly = true;
     try {
-      await api("action/goal", { text: field.value });
-      drafts.goal = "";
-      if (composing === "goal") field.value = "";
+      if (files.length) {
+        drafts.goal.client_id ??= submissionId();
+        const payload = await imagePayload("root", "goal", field.value, files, drafts.goal.client_id);
+        await api("chat", payload);
+      } else await api("action/goal", { text: field.value });
+      drafts.goal.text = "";
+      drafts.goal.files = [];
+      drafts.goal.client_id = undefined;
+      if (composing === "goal") bindComposer(field, drafts.goal, "root");
       toast(
         root.status === "paused"
           ? t("目标已保存，继续工作后会处理")
@@ -1141,6 +1183,7 @@ function bubble(e, key) {
     body.innerHTML = renderMarkdown(e.text);
   } else body.textContent = eventText(e);
   node.append(meta, body);
+  appendImages(node, e, modal);
   return node;
 }
 
@@ -1175,6 +1218,7 @@ function updateConversation(scroll = false) {
     for (const connection of pendingConnections(state))
       events.push({ connection });
   if (!events.length) {
+    watchPreviews();
     if (!log.querySelector(".empty"))
       log.innerHTML = empty(
         "chat",
@@ -1203,6 +1247,7 @@ function updateConversation(scroll = false) {
       log.insertBefore(node, log.children[index] || null);
   });
   while (log.childElementCount > events.length) log.lastElementChild.remove();
+  watchPreviews(log);
   if (atEnd) {
     if (home) log.scrollTop = log.scrollHeight;
     else window.scrollTo(0, document.body.scrollHeight);
@@ -1212,8 +1257,8 @@ function chat() {
   return (
     tabs(personOptions(), chatAgent, "chat") +
     `<div id="talk" class="list" role="log"></div>
- <form id="msg" class="bottom">${planButton()}<textarea maxlength="16000" name="text" placeholder="${t("告诉 Mimico 你的观察、问题或建议…")}" required></textarea>
- <div class="between">${badge(agent(chatAgent)?.status || "idle")}${connectionsButton()}<button class="primary">${ic("feedback")}${t("发送")}</button></div></form>`
+ <form id="msg" class="bottom">${planButton()}<div class="image-tray" hidden></div><textarea maxlength="16000" name="text" placeholder="${t("告诉 Mimico 你的观察、问题或建议…")}" required></textarea>
+ <div class="between">${badge(agent(chatAgent)?.status || "idle")}<div class="send-actions">${connectionsButton()}${attachmentButton(ic)}<button class="primary">${ic("feedback")}${t("发送")}</button></div></div></form>`
   );
 }
 
@@ -1369,6 +1414,7 @@ function render() {
   });
   document.title = titles[route] + " · Mimico";
   if (route === "chat") {
+    bindComposer($("#msg textarea"), chatDraft(chatAgent), chatAgent);
     $("#msg").onsubmit = (e) => {
       e.preventDefault();
       sendChat($("#msg textarea"), chatAgent);
@@ -1488,6 +1534,7 @@ const openService = (initial) =>
     { initial },
   );
 async function navigate() {
+  watchPreviews();
   navigation.dismiss();
   close();
   openChat = false;
@@ -1682,11 +1729,15 @@ async function execute(cmd) {
   if (k === "edit-message") {
     if (route === "home" && composing !== "chat") mode("chat");
     const field = route === "home" ? $("#direction") : $("#msg textarea");
-    if (field.value) return toast(t("请先处理当前草稿"));
-    const value = outbox.edit(i);
-    if (!value) return;
-    field.value = value;
-    field.dispatchEvent(new Event("input", { bubbles: true }));
+    const recipient = route === "home" ? "root" : chatAgent;
+    const draft = chatDraft(recipient);
+    if (field.value || draft.files.length) return toast(t("请先处理当前草稿"));
+    const message = outbox.edit(i);
+    if (!message) return;
+    draft.text = message.text;
+    draft.files = message.files || [];
+    draft.client_id = message.client_id;
+    bindComposer(field, draft, recipient);
     field.focus();
     return updateConversation();
   }
@@ -1706,13 +1757,16 @@ async function execute(cmd) {
   if (k === "language") return languageMenu();
   if (k === "locale" && Object.hasOwn(languages, id)) {
     if (id === lang) return close();
+    const unsent = [drafts.goal, ...agentDrafts.values()].some((d) => d.files.length)
+      || outbox.visible(state.events).some((m) => m.delivery && m.files?.length);
+    if (unsent && !confirm(t("切换语言会清除尚未发送的图片。继续吗？"))) return;
     try {
-      if (route === "home" && (openChat || drafts.chat || drafts.goal)) {
+      if (route === "home" && (openChat || drafts.chat.text || drafts.goal.text)) {
         sessionStorage.setItem(
           pendingDraft,
           JSON.stringify({
-            chat: looksSensitive(drafts.chat) ? "" : drafts.chat,
-            goal: looksSensitive(drafts.goal) ? "" : drafts.goal,
+            chat: looksSensitive(drafts.chat.text) ? "" : drafts.chat.text,
+            goal: looksSensitive(drafts.goal.text) ? "" : drafts.goal.text,
             open: openChat,
             mode: composing,
           }),

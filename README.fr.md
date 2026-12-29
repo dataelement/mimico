@@ -39,6 +39,8 @@ Ouvrez [http://127.0.0.1:3000/](http://127.0.0.1:3000/) pour connecter un modèl
 
 Arrêtez Mimico avec `docker compose stop` et relancez-le avec `docker compose up -d`. Mimico redémarre automatiquement avec Docker, sauf si vous l’avez arrêté manuellement.
 
+Après avoir mis à jour le code, reconstruisez les images Docker avec `docker compose up -d --build`. Pour une installation manuelle, exécutez `python -m pip install -r requirements.txt` dans l’environnement virtuel, puis redémarrez Mimico.
+
 Compose conserve les paramètres de connexion chiffrés dans le volume `data` et la clé principale dans `keys`. Conservez ces deux volumes et sauvegardez-les séparément. **Évitez `docker compose down -v`**, qui les supprime tous les deux. Consultez le [guide de déploiement et de vérification avec Docker](docs/docker.md).
 
 Sur une nouvelle instance, l’agent principal et les agents internes utilisent par défaut le profil `sdk-minimal` de [DeepSeek Harness (DSH)](docs/dsh.md). Si vous réutilisez un répertoire de données existant, Mimico conserve le moteur d’exécution d’origine.
@@ -75,6 +77,10 @@ Si vous cliquez sur « Définir comme objectif » puis validez, l’agent prin
 ### Donner un objectif à Mimico
 
 Une fois le modèle connecté, cliquez sur « Discuter avec Mimico » en bas de la page d’accueil ou sur le petit personnage. Sélectionnez « Nouvel objectif », saisissez votre objectif et appuyez sur Entrée pour l’envoyer. Utilisez Maj + Entrée pour aller à la ligne.
+
+**Images dans la discussion.** Cliquez sur le trombone, collez une capture d’écran ou faites glisser une image dans la zone de saisie. Vous pouvez envoyer des images sans texte dans la discussion. Pour créer un objectif, ajoutez aussi une description. Seules les images fixes au format PNG, JPEG ou WebP sont acceptées. Vous pouvez joindre jusqu’à quatre images par message (8 Mio par image, 12 Mio au total).
+
+Utilisez un modèle qui accepte les images avec l’agent principal ou un agent interne. Mimico supprime les métadonnées, réduit les grandes images, enregistre une copie dans la base de données de l’instance et l’envoie au modèle configuré. Masquez les informations sensibles avant l’envoi.
 
 La discussion résume le travail en cours et le prochain réveil. Ouvrez « Plus → Planification » (`#schedule`) pour voir quels agents travaillent, l’heure locale du prochain réveil de chacun et sa raison. La liste signale les nouvelles tentatives automatiques et affiche séparément les réveils en pause. Cliquez sur l’état en haut à gauche de la page d’accueil pour consulter les détails, suspendre le travail ou le reprendre.
 

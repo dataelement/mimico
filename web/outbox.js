@@ -4,8 +4,9 @@ export class Outbox {
   #messages = new Map();
   #next = 0;
 
-  add(agent, text, events) {
+  add(agent, text, events, attachment) {
     const message = {
+      ...attachment,
       key: ++this.#next,
       kind: "feedback",
       agent,
@@ -22,7 +23,7 @@ export class Outbox {
     const message = this.#messages.get(key);
     if (message?.delivery !== "unconfirmed") return;
     this.#messages.delete(key);
-    return message.text;
+    return message;
   }
 
   // Events arrive newest first. Polling can see a write before its POST
@@ -42,6 +43,7 @@ export class Outbox {
               !m.id &&
               m.after < message.id &&
               m.agent === message.agent &&
+              m.client_id === message.client_id &&
               m.text === message.text,
           )
         )
@@ -50,11 +52,12 @@ export class Outbox {
       }
       const match = events.find(
         (e) =>
-          e.id > message.after &&
           !claimed.has(e.id) &&
           e.kind === "feedback" &&
           e.agent === message.agent &&
-          e.text === message.text,
+          (message.client_id
+            ? e.client_id === message.client_id
+            : e.id > message.after && !e.client_id && !e.images?.length && e.text === message.text),
       );
       if (!match) visible.push(message);
       else {

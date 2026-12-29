@@ -1,0 +1,112 @@
+.send-actions,
+.image-tray,
+.message-images {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.send-actions {
+  flex: none;
+}
+.attach-image {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  color: #cdc5e6;
+}
+.attach-image:disabled {
+  cursor: not-allowed;
+}
+#island-chat #intention.drag-images,
+#msg.drag-images {
+  border-color: var(--lime);
+  background: #252334;
+  box-shadow: inset 0 0 0 2px #c1f76538;
+}
+.image-tray {
+  padding: 7px 5px 10px 0;
+}
+.image-tray > span {
+  position: relative;
+  min-width: 0;
+  width: 64px;
+}
+.image-preview {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #ffffff2e;
+  border-radius: 10px;
+  background: #100d1c;
+  cursor: zoom-in;
+  aspect-ratio: 1;
+  width: 100%;
+}
+.image-preview:hover {
+  border-color: var(--lime);
+}
+.image-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.remove-image {
+  position: absolute;
+  top: -6px;
+  right: -5px;
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  border-radius: 50%;
+  background: #231e35;
+  border-color: #827897;
+  color: white;
+}
+.message-images {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.message-images .image-preview {
+  width: min(108px, 100%);
+}
+.message-images .image-preview:only-child {
+  width: min(224px, 100%);
+  aspect-ratio: 4/3;
+}
+.message-images .image-preview:only-child img {
+  object-fit: contain;
+}
+.image-viewer {
+  display: grid;
+  place-items: center;
+  min-height: 90px;
+  background: #090713;
+}
+.enlarged-image {
+  max-width: 100%;
+  max-height: calc(85dvh - 80px);
+  object-fit: contain;
+}
+@media (max-width: 520px) {
+  .message-images .image-preview:not(:only-child) {
+    width: min(88px, calc(50% - 4px));
+  }
+  .image-tray > span {
+    width: 52px;
+  }
+  #intention .between,
+  .send-actions {
+    gap: 4px;
+  }
+  .composer-modes button svg {
+    display: none;
+  }
+}
+#island-chat.compact .image-tray > span {
+  width: 42px;
+}

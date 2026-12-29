@@ -557,7 +557,7 @@ iframe {
 .bubble[data-delivery="unconfirmed"] > small {
   color: #ffd2ac;
 }
-.bubble[data-delivery] button {
+.bubble[data-delivery] > small button {
   margin-left: 8px;
   color: inherit;
   text-decoration: underline;

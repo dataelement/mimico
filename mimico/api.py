@@ -7,10 +7,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import chat_images
 from .engine import Engine, templates
 from .providers import configured
 from .store import ROOT
@@ -57,8 +59,12 @@ def create(home=None, model=None, *, extensions=(), profile=None):
                 "sec-fetch-site", "same-origin"
             ) not in ("same-origin", "none"):
                 return JSONResponse({"detail": "请从控制台操作"}, 403)
-            if int(req.headers.get("content-length", "0")) > 600000:
-                return JSONResponse({"detail": "请求过大"}, 413)
+            upload = req.url.path == "/api/chat"
+            limit = chat_images.MAX_REQUEST if upload else 600000
+            if int(req.headers.get("content-length", "0")) > limit:
+                return JSONResponse(
+                    {"detail": "image_limit" if upload else "请求过大"}, 413
+                )
         res = await call_next(req)
         res.headers["Cache-Control"] = "no-store"
         res.headers["X-Content-Type-Options"] = "nosniff"
@@ -97,16 +103,22 @@ def create(home=None, model=None, *, extensions=(), profile=None):
         # Use the actor for this change, not the goal's original creator.
         rows = s.all(
             """SELECT id,ts,agent,kind,text,
-               CASE WHEN kind='goal' AND json_valid(detail)
-                    THEN json_extract(detail, '$.author') END AS author
+               CASE WHEN kind IN ('goal','feedback') AND json_valid(detail)
+                    THEN detail END AS metadata
                FROM events """
             + ("WHERE id < ? " if before is not None else "")
             + "ORDER BY id DESC LIMIT 120",
             *(() if before is None else (before,)),
         )
         for row in rows:
-            if row["author"] not in ("human", "root"):
-                del row["author"]
+            metadata = json.loads(row.pop("metadata") or "{}")
+            if not isinstance(metadata, dict):
+                continue
+            if row["kind"] == "goal" and metadata.get("author") in ("human", "root"):
+                row["author"] = metadata["author"]
+            if metadata.get("images") and metadata.get("client_id"):
+                row["images"] = metadata["images"]
+                row["client_id"] = metadata["client_id"]
         return rows
 
     @app.get("/api/state")
@@ -168,6 +180,24 @@ def create(home=None, model=None, *, extensions=(), profile=None):
     @app.get("/api/version/{vid}")
     def version(vid: int):
         return s.one("SELECT * FROM versions WHERE id=?", vid)
+
+    @app.post("/api/chat")
+    async def upload_chat(request: Request):
+        # Enforce the limit on the actual stream, including chunked requests.
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > chat_images.MAX_REQUEST:
+                raise HTTPException(413, "image_limit")
+            raw.extend(chunk)
+        return await run_in_threadpool(chat_images.submit, engine, raw)
+
+    @app.get("/api/images/{image_id}")
+    def picture(image_id: str, thumbnail: bool = False):
+        if thumbnail:
+            row = s.one("SELECT thumb FROM chat_images WHERE id=?", image_id)
+            return Response(row["thumb"], media_type="image/webp")
+        row = s.one("SELECT mime,body FROM chat_images WHERE id=?", image_id)
+        return Response(row["body"], media_type=row["mime"])
 
     @app.post("/api/action/{act}")
     def action(act: str, b: Action):

@@ -1,5 +1,77 @@
 // Source keys are Simplified Chinese. Columns are English, Japanese, Spanish and French.
 export const strings = {
+  添加图片: ["Attach images", "画像を添付", "Adjuntar imágenes", "Joindre des images"],
+  选择图片: ["Choose images", "画像を選択", "Elegir imágenes", "Sélectionner des images"],
+  查看图片: ["View image", "画像を表示", "Ver imagen", "Afficher l’image"],
+  图片: ["Image", "画像", "Imagen", "Image"],
+  "图片 {0}": ["Image {0}", "画像 {0}", "Imagen {0}", "Image {0}"],
+  "切换语言会清除尚未发送的图片。继续吗？": [
+    "Changing languages will discard unsent images. Continue?",
+    "言語を変更すると未送信の画像が消えます。続けますか？",
+    "Al cambiar de idioma se perderán las imágenes sin enviar. ¿Continuar?",
+    "Changer de langue effacera les images non envoyées. Continuer ?",
+  ],
+  "移除图片 {0}": ["Remove image {0}", "画像 {0} を削除", "Quitar imagen {0}", "Retirer l’image {0}"],
+  "请使用有效的静态 PNG、JPEG 或 WebP 图片。": [
+    "Use a valid, non-animated PNG, JPEG or WebP image.",
+    "PNG、JPEG、WebP 形式の有効な静止画を選んでください。",
+    "Elige una imagen estática válida en formato PNG, JPEG o WebP.",
+    "Choisissez une image fixe valide au format PNG, JPEG ou WebP.",
+  ],
+  "最多添加 4 张图片，单张不超过 8 MB，总计不超过 12 MB。": [
+    "Attach up to 4 images, 8 MB each and 12 MB in total.",
+    "画像は 4 枚まで、各 8 MB 以下、合計 12 MB 以下で添付できます。",
+    "Adjunta hasta 4 imágenes, 8 MB por imagen y 12 MB en total.",
+    "Joignez jusqu’à 4 images de 8 Mo maximum chacune et de 12 Mo au total.",
+  ],
+  "图片不能超过 2400 万像素，长边不能超过 16384 像素。": [
+    "Use an image up to 24 megapixels and 16,384 pixels on its longest side.",
+    "画像は 2,400 万画素以下、長辺は 16,384 ピクセル以下にしてください。",
+    "Usa una imagen de hasta 24 megapíxeles y 16 384 píxeles en el lado más largo.",
+    "L’image est limitée à 24 mégapixels et à 16 384 pixels sur le côté le plus long.",
+  ],
+  "待处理的图片最多 4 张，请等 Mimico 处理上一批后再试。": [
+    "Up to 4 images can be pending. Try again once Mimico processes the previous batch.",
+    "処理待ちの画像は 4 枚までです。前の画像の処理が終わってからお試しください。",
+    "Puede haber hasta 4 imágenes pendientes. Espera a que Mimico procese las anteriores.",
+    "La file d’attente est limitée à 4 images. Réessayez une fois les précédentes traitées.",
+  ],
+  "此智能体暂不支持图片。": [
+    "This agent cannot receive images.",
+    "このエージェントは画像を受け取れません。",
+    "Este agente no admite imágenes.",
+    "Cet agent ne peut pas recevoir d’images.",
+  ],
+  "无法加载图片。": [
+    "Unable to load the image.",
+    "画像を読み込めません。",
+    "No se pudo cargar la imagen.",
+    "Impossible de charger l’image.",
+  ],
+  "图片会发送给当前模型，请勿上传含有密钥的截图。": [
+    "Images go to the configured model. Keep credentials out of screenshots.",
+    "画像は設定したモデルに送信されます。認証情報を含む画像は避けてください。",
+    "Las imágenes se envían al modelo configurado. Evita incluir credenciales en las capturas.",
+    "Les images sont envoyées au modèle configuré. Évitez les captures contenant des identifiants.",
+  ],
+  "请先连接支持图片的模型。": [
+    "Connect a model that accepts images first.",
+    "画像に対応したモデルを先に接続してください。",
+    "Conecta primero un modelo que admita imágenes.",
+    "Connectez d’abord un modèle qui accepte les images.",
+  ],
+  "请为目标添加文字说明。": [
+    "Describe your goal in words.",
+    "目標を文章で入力してください。",
+    "Describe tu objetivo por escrito.",
+    "Décrivez votre objectif par écrit.",
+  ],
+  "这条消息已提交，请先检查对话记录。": [
+    "Already submitted. Check the conversation before sending again.",
+    "送信済みです。再送信する前に会話を確認してください。",
+    "Ya se envió. Revisa el chat antes de volver a enviarlo.",
+    "Envoi déjà effectué. Vérifiez la conversation avant de renvoyer.",
+  ],
   "在连接服务中填写 API 根地址、模型 ID 和密钥。由服务器管理的模型需在服务器上修改。":
     [
       "In Connections, enter the base URL, model ID and API key. Change server-managed models on the server.",

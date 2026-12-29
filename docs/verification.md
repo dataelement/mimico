@@ -63,10 +63,13 @@ MIMICO_TEST_DSH=1 python -m unittest discover -s tests -v
 python -m pip install playwright
 python scripts/ui_check.py
 python scripts/chat_check.py
+python3 scripts/image_check.py
 python scripts/world_check.py
 python scripts/welcome_check.py
 ```
 
 对话专项检查 `chat_check.py` 在浏览器内模拟网络请求，验证慢速发送、消息去重、失败后重新编辑、草稿保留、Markdown 排版和不可信内容的处理。
+
+图片附件检查 `image_check.py` 使用模拟接口，覆盖首页与独立对话页的图片选择、粘贴、拖放、预览、移除、发送和失败恢复。此检查无需连接模型。
 
 其他脚本在临时目录、随机回环端口启动服务，使用固定的模型回复。覆盖首次以英文启动、五种语言切换、首页展开对话和提交目标、草稿保留、回放跳转、模板默认折叠、三张独立看板的打开和返回、刷新光储页面、选文和就地反馈、离线光储流程、创建子智能体、上下文、工具试调用、对话以及 390 和 1350 像素宽度下的十一个路由。浮岛检查使用独立的模拟数据，覆盖伙伴和设施变化、主脑留言、像素动画和多种视口。

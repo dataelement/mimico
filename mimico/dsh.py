@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import httpx
 
-from . import container_runtime, egress, harness, protocol
+from . import chat_images, container_runtime, egress, harness, protocol
 from .llm import DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TOKENS, model_limits
 from .programs import MAX_REQUESTS
 from .receipts import tool_json
@@ -118,10 +118,11 @@ def _invoke(engine, aid, tools, context, tool):
     return {"result": text}
 
 
-def _request(client, data):
+def _request(client, data, store, agent):
     """One attempt. Preserve error status so the DSH retry plugin decides."""
     try:
-        message = client(data["messages"], data.get("tools", []))
+        messages = chat_images.model_messages(store, agent, data["messages"], client)
+        message = client(messages, data.get("tools", []))
     except httpx.HTTPStatusError as exc:
         res = exc.response
         reply = {"status": res.status_code}
@@ -216,7 +217,10 @@ def _exchange(engine, agent, events, base, proc, web_ready=None):
                 ),
                 "active_goals": goals,
                 "messages": [
-                    {"sender": e.get("sender", "human"), "text": e["text"]}
+                    {
+                        "sender": e.get("sender", "human"),
+                        "text": chat_images.input_text(e),
+                    }
                     for e in events
                 ],
             }
@@ -315,7 +319,7 @@ def _exchange(engine, agent, events, base, proc, web_ready=None):
                 "SELECT 1 FROM inbox WHERE agent=? AND sender='human'", aid
             ):
                 return None
-            packet = _request(model, event["request"])
+            packet = _request(model, event["request"], engine.s, aid)
             if engine.exiting or engine.s.agent(aid)["status"] != "running":
                 return None
             last_error = packet.get("status")

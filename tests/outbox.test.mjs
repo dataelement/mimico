@@ -40,7 +40,7 @@ test("an unconfirmed delivery can be edited or reconciled, never automatically r
   assert.equal(box.edit(failed.key), undefined);
   failed.delivery = "unconfirmed";
   assert.deepEqual(box.visible([event(2, "other"), event(1)]), [failed]);
-  assert.equal(box.edit(failed.key), "hello");
+  assert.equal(box.edit(failed.key).text, "hello");
   assert.deepEqual(box.visible([]), []);
   const late = box.add("root", "hello", []);
   late.delivery = "unconfirmed";
@@ -54,4 +54,36 @@ test("receipts outside the latest 120 events do not reappear as new messages", (
   const message = box.add("root", "hello", []);
   message.id = 12;
   assert.deepEqual(box.visible([event(180, "other")]), []);
+});
+
+test("image posts with the same caption reconcile only by their own client ID", () => {
+  const box = new Outbox();
+  const plain = box.add("root", "hello", []);
+  const first = box.add("root", "hello", [], { client_id: "one", files: [{}] });
+  const second = box.add("root", "hello", [], { client_id: "two", files: [{}] });
+  const secondEvent = { ...event(4), client_id: "two", images: ["image"] };
+  assert.deepEqual(box.visible([secondEvent]), [plain, first]);
+  assert.deepEqual(box.visible([event(5), secondEvent]), [first]);
+  first.delivery = "unconfirmed";
+  const late = { ...event(6), client_id: "one", images: ["another"] };
+  assert.deepEqual(box.visible([late, event(5), secondEvent]), []);
+  assert.equal(first.id, 6);
+});
+
+test("a failed image-only message can restore the exact files for editing", () => {
+  const box = new Outbox();
+  const files = [{ type: "image/png" }];
+  const message = box.add("root", "", [], { client_id: "one", files });
+  message.delivery = "unconfirmed";
+  const draft = box.edit(message.key);
+  assert.equal(draft.text, "");
+  assert.equal(draft.files, files);
+  assert.deepEqual(box.visible([]), []);
+});
+
+test("a delayed receipt arriving during editing still matches an unchanged retry", () => {
+  const box = new Outbox();
+  const events = [{ ...event(4), client_id: "one", images: ["image"] }];
+  box.add("root", "hello", events, { client_id: "one", files: [{}] });
+  assert.deepEqual(box.visible(events), []);
 });

@@ -39,6 +39,8 @@ Abre [http://127.0.0.1:3000/](http://127.0.0.1:3000/) para conectar un modelo y 
 
 Detén Mimico con `docker compose stop` y vuelve a iniciarlo con `docker compose up -d`. Al reiniciar Docker, Mimico se inicia automáticamente salvo que lo hayas detenido manualmente.
 
+Después de actualizar el código, vuelve a compilar con `docker compose up -d --build`. Si instalaste Mimico manualmente, ejecuta `python -m pip install -r requirements.txt` en el entorno virtual y reinicia Mimico.
+
 Compose guarda la configuración cifrada de las conexiones en el volumen `data` y la clave maestra en `keys`. Conserva ambos volúmenes y haz copias de seguridad por separado. **Evita `docker compose down -v`** porque borra los dos volúmenes. Consulta la [guía de instalación y verificación con Docker](docs/docker.md).
 
 En las instancias nuevas, el agente principal y los agentes internos se ejecutan de forma predeterminada con el perfil `sdk-minimal` de [DeepSeek Harness (DSH)](docs/dsh.md). Si reutilizas un directorio de datos, la instancia conservará su motor de ejecución original.
@@ -75,6 +77,10 @@ Si pulsas «Fijar como objetivo» y confirmas el envío, el agente principal tom
 ### Dar un objetivo a Mimico
 
 Cuando hayas conectado un modelo, pulsa «Chatear con Mimico» en la parte inferior de la página de inicio o haz clic en el personaje de Mimico. Elige «Nuevo objetivo», escribe lo que quieres conseguir y pulsa Enter para enviarlo. Usa Shift + Enter para insertar un salto de línea.
+
+**Imágenes en el chat.** Pulsa el icono del clip, pega una captura de pantalla o arrastra una imagen al cuadro de texto. En el chat puedes enviar imágenes sin texto. Para crear un objetivo, añade también una descripción. Solo se admiten imágenes estáticas en formato PNG, JPEG o WebP. Puedes adjuntar hasta cuatro por mensaje (8 MiB por imagen y 12 MiB en total).
+
+Usa un modelo que acepte imágenes con el agente principal o un agente interno. Mimico elimina los metadatos, reduce el tamaño de las imágenes grandes, guarda una copia en la base de datos de la instancia y la envía al modelo configurado. Oculta los datos sensibles antes del envío.
 
 El chat resume la actividad actual y la próxima activación. En «Más → Programación» (`#schedule`) puedes ver qué agentes están trabajando, a qué hora local volverá a activarse cada uno y por qué. La lista identifica los reintentos automáticos y muestra por separado las activaciones en pausa. Pulsa el indicador de estado en la esquina superior izquierda de la página de inicio para ver los detalles, pausar el trabajo o reanudarlo.
 

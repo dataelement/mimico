@@ -39,6 +39,8 @@ Open [http://127.0.0.1:3000/](http://127.0.0.1:3000/) to connect a model and [gi
 
 Use `docker compose stop` to stop Mimico and `docker compose up -d` to start it again. When Docker restarts, Mimico starts automatically unless you stopped it manually.
 
+After updating the code, rebuild with `docker compose up -d --build`. For a manual install, run `python -m pip install -r requirements.txt` in the virtual environment and restart Mimico.
+
 Compose stores encrypted connection settings in `data` and the master key in `keys`. Preserve both volumes and back them up separately. **Avoid `docker compose down -v`**, which deletes both. See [Docker setup and verification](docs/docker.md).
 
 New instances run the lead agent and internal agents on the `sdk-minimal` profile of [DeepSeek Harness (DSH)](docs/dsh.md). Existing data directories keep their original runtime.
@@ -75,6 +77,10 @@ To let Mimico decide how to approach an example, [connect a model](#connect-a-mo
 ### Give Mimico a goal
 
 Once a model is connected, click **Chat with Mimico** at the bottom of the home screen or click the character on the island. Select **New goal**, type your goal, and press **Enter** to submit. Use **Shift+Enter** for a new line.
+
+**Images in chat.** Click the paperclip, paste a screenshot, or drag an image into the message box. You can send images alone in chat. A new goal also needs a text description. Only still PNG, JPEG, and WebP images are supported. Each message can include up to four images (8 MiB each, 12 MiB total).
+
+Use a vision model with the lead agent or an internal agent. Mimico strips metadata, resizes large images, saves a copy in the instance database, and sends it to the configured model. Hide sensitive information before sending.
 
 Chat shows a summary of current work and the next scheduled wake-up. Open **More → Schedule** (`#schedule`) to see which agents are working, when each will wake up in your local time, and why. The list marks automatic retries and groups paused schedules separately. Click the status in the upper left of the home screen to see details, pause work, or resume it.
 

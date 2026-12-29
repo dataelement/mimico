@@ -39,6 +39,8 @@ docker compose up -d --build
 
 执行 `docker compose stop` 停止服务，执行 `docker compose up -d` 重新启动。除非手动停止过服务，Docker 重启后 Mimico 会自动启动。
 
+更新代码后，执行 `docker compose up -d --build` 重新构建。若是手动安装，请在虚拟环境中执行 `python -m pip install -r requirements.txt`，再重启 Mimico。
+
 Compose 将加密后的连接配置存入 `data` 卷，主密钥存入 `keys` 卷。请保留两个卷并分开备份。**请勿执行 `docker compose down -v`**，这会删除两个卷。详见 [Docker 部署与验证](docs/docker.zh-CN.md)。
 
 新实例默认通过 [DeepSeek Harness（DSH）](docs/dsh.md) 的 `sdk-minimal` 运行主脑和内部智能体。已有数据目录会保留原内核。
@@ -75,6 +77,10 @@ python -m mimico --examples
 ### 给 Mimico 设定目标
 
 接入模型之后，点首页底部的「和 Mimico 对话」或小精灵，选择「新建目标」，输入目标，按 Enter 提交，Shift + Enter 换行。
+
+**在对话中发图片。** 点击回形针选择图片，也可以直接粘贴截图或将图片拖入输入框。对话可以只发图片，新建目标还需填写文字说明。附件仅支持 PNG、JPEG 和 WebP 静态图片。每条消息最多附 4 张，单张不超过 8 MiB，合计不超过 12 MiB。
+
+请为主脑或内部智能体接入支持图片的模型。Mimico 会移除图片元数据，缩小尺寸过大的图片，将处理后的图片保存在实例数据库中，并发送给当前配置的模型。发送前请遮挡敏感信息。
 
 对话里会显示当前工作和下次唤醒安排。打开「更多 → 运行计划」（`#schedule`），可以查看哪些智能体正在工作、下次唤醒的本地时间和原因。列表会标出自动重试，单独列出已暂停的安排。点击首页左上角的状态，可以查看详情、暂停或继续工作。
 

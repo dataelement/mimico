@@ -34,6 +34,11 @@ class Store:
             CREATE TABLE IF NOT EXISTS events(
                 id INTEGER PRIMARY KEY, ts REAL, agent TEXT, kind TEXT, text TEXT, detail TEXT);
             CREATE INDEX IF NOT EXISTS events_by_agent_kind ON events(agent, kind);
+            CREATE TABLE IF NOT EXISTS chat_images(
+                id TEXT PRIMARY KEY, agent TEXT NOT NULL, client_id TEXT NOT NULL,
+                goal_id INTEGER, mime TEXT NOT NULL, body BLOB NOT NULL, thumb BLOB NOT NULL);
+            CREATE INDEX IF NOT EXISTS images_by_submission ON chat_images(client_id);
+            CREATE INDEX IF NOT EXISTS images_by_goal ON chat_images(goal_id);
             CREATE TABLE IF NOT EXISTS versions(
                 id INTEGER PRIMARY KEY, ts REAL, name TEXT, kind TEXT, owner TEXT,
                 title TEXT, description TEXT, code TEXT, html TEXT, active INT DEFAULT 0);
@@ -44,6 +49,7 @@ class Store:
             db.execute("BEGIN IMMEDIATE")
             for table, column, kind in (
                 ("inbox", "goal_id", "INTEGER"),
+                ("inbox", "images", "TEXT"),
                 ("agents", "example_version", "INTEGER"),
                 ("goals", "example_version", "INTEGER"),
                 ("versions", "example_id", "TEXT"),

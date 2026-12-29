@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import httpx
 
-from . import container_runtime, dsh, examples, harness, protocol, sandbox
+from . import chat_images, container_runtime, dsh, examples, harness, protocol, sandbox
 from .assets import Assets, valid
 from .clm import CLM
 from .content import read_local
@@ -249,15 +249,24 @@ class Engine:
         return examples.launch(self, valid(key))
 
     @staticmethod
-    def _queue(db, aid, text, sender, goal_id=None):
+    def _queue(db, aid, text, sender, goal_id=None, images=None):
         a = db.execute("SELECT * FROM agents WHERE id=?", (aid,)).fetchone()
         if not a or a["status"] == "stopped":
             raise ValueError("智能体不存在或已停止")
         if a["runtime"] in ("codex", "claude") and a["job"]:
             raise ValueError("外部任务尚未确认，不能重复派发")
+        if images:
+            # A wake consumes the whole inbox together. Never accept more
+            # pictures into one pending batch than the model adapter can send.
+            pending = db.execute(
+                "SELECT coalesce(sum(json_array_length(images)),0) FROM inbox WHERE agent=?",
+                (aid,),
+            ).fetchone()[0]
+            if pending + len(images) > chat_images.MAX_IMAGES:
+                raise ValueError("image_pending")
         db.execute(
-            "INSERT INTO inbox(agent,sender,text,ts,goal_id) VALUES(?,?,?,?,?)",
-            (aid, sender, text, time.time(), goal_id),
+            "INSERT INTO inbox(agent,sender,text,ts,goal_id,images) VALUES(?,?,?,?,?,?)",
+            (aid, sender, text, time.time(), goal_id, dump(images) if images else None),
         )
         db.execute(
             """UPDATE agents SET status='queued' WHERE id=? AND active=0
@@ -265,16 +274,17 @@ class Engine:
             (aid,),
         )
 
-    def send(self, aid, text, sender="human"):
-        if not text.strip() or len(text) > 16000:
+    def send(self, aid, text, sender="human", *, upload=None):
+        if (not text.strip() and not upload) or len(text) > 16000:
             raise ValueError("消息为空或过长")
         with self.s.db(True) as db:
-            self._queue(db, aid, text, sender)
+            media = upload.save(db, aid) if upload else {}
+            self._queue(db, aid, text, sender, images=media.get("images"))
             event_id = self.s.log(
                 aid,
                 "feedback" if sender == "human" else "message",
                 text,
-                {"sender": sender},
+                {"sender": sender, **media},
                 db,
             )
         self.signal.set()
@@ -289,6 +299,7 @@ class Engine:
         status="done",
         *,
         example=None,
+        upload=None,
     ):
         if actor != "human" and actor != "root":
             raise ValueError("请将目标建议发送给主脑")
@@ -297,6 +308,7 @@ class Engine:
         if example and (actor != "human" or id is not None):
             raise ValueError("只有用户新建目标时可以选择示例")
         version = self.assets.example(example)["version"] if example else None
+        media = {}
         with self.s.db(True) as db:
             if id is None:
                 if (
@@ -312,7 +324,9 @@ class Engine:
                     (title, "active", actor, time.time(), version),
                 ).lastrowid
                 text = f"目标 #{id} · {title}"
-                self._queue(db, "root", text, actor, id)
+                if upload:
+                    media = upload.save(db, "root", id)
+                self._queue(db, "root", text, actor, id, images=media.get("images"))
             else:
                 g = db.execute("SELECT * FROM goals WHERE id=?", (id,)).fetchone()
                 if not g or status not in ("done", "active", "paused"):
@@ -326,7 +340,14 @@ class Engine:
                 text = f"目标 #{id} · {status} · {g['title']}"
                 db.execute("DELETE FROM inbox WHERE agent='root' AND goal_id=?", (id,))
                 if status == "active":
-                    self._queue(db, "root", text, actor, id)
+                    images = [
+                        row["id"]
+                        for row in db.execute(
+                            "SELECT id FROM chat_images WHERE goal_id=? ORDER BY rowid",
+                            (id,),
+                        )
+                    ]
+                    self._queue(db, "root", text, actor, id, images=images)
                 elif status == "paused":
                     self._queue(
                         db, "root", text + "，请暂停该目标的后续行动", actor, id
@@ -353,7 +374,9 @@ class Engine:
                         db.execute(
                             "UPDATE agents SET status=CASE WHEN due IS NULL THEN 'idle' ELSE 'sleeping' END WHERE id='root'"
                         )
-            self.s.log("root", "goal", text, {"author": actor, "result": result}, db)
+            self.s.log(
+                "root", "goal", text, {"author": actor, "result": result, **media}, db
+            )
         self.signal.set()
         return {"id": id}
 
@@ -601,7 +624,9 @@ class Engine:
             if aid == "root"
             else []
         )
-        text = "\n".join(e.get("sender", "event") + ": " + e["text"] for e in events)
+        text = "\n".join(
+            e.get("sender", "event") + ": " + chat_images.input_text(e) for e in events
+        )
         env = SimpleNamespace(current_task=text)
         clm.wake(
             {
@@ -683,7 +708,9 @@ class Engine:
                         if isinstance(self.model, ChatModel)
                         else self.model
                     )
-                    msg = client(messages, tools)
+                    msg = client(
+                        chat_images.model_messages(self.s, aid, messages, client), tools
+                    )
                     model.last_usage = getattr(client, "last_usage", None)
                     return msg
 

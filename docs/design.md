@@ -24,6 +24,8 @@ The home screen shows current activity. Chat and management controls open on dem
 
 People can give feedback through dashboards, activity records, or chat without classifying it. Feedback wakes a sleeping lead agent. A manual pause takes priority. The agent can ask for help when it lacks a capability or permission.
 
+Chat messages and new goals can include images. The host stores processed images in the instance database and keeps references in the conversation. When calling a vision model, it resolves only recent images addressed to the receiving agent.
+
 ## Long-term goals allow intermittent execution
 
 The lead agent can wait for a scheduled wake-up, an external result, or a message. Sending a reply does not complete a goal. [Live Context](../plugins/live-context/README.md) reports usage and limits so the agent can decide what to retain. DSH compacts the context automatically as it approaches the configured input budget. The host preserves goals, events, and action records separately.
@@ -53,3 +55,4 @@ To assess autonomy, record what people supplied in advance, where they intervene
 | v7 | [Browser authorization](../integrations/oauth_browser.py) and [token renewal](../integrations/oauth2.py) let agents build authenticated tools without receiving credentials. [Grants](../tests/test_tool_grants.py) bind each operation to one account. Existing keys and Bearer tokens still work. |
 | v8 | [Dashboard links](../scripts/ui_check.py) now open a new tab to preserve the original view. Existing links still work, and each tab keeps its own feedback draft. |
 | v9 | To help people see when work will resume, [Schedule](../web/app.js) now shows current activity and upcoming wake-ups, flags automatic retries, and lists paused entries separately. Viewing it leaves the schedule unchanged. |
+| v10 | [Image attachments](../mimico/chat_images.py) let people give visual feedback directly to the lead agent and internal agents. Keeping image data out of session history limits repeated transfers. Text messages and external agents keep their existing behavior. |
