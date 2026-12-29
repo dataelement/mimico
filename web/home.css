@@ -468,29 +468,51 @@ body[data-page="home"] .hero:after {
     display: none;
   }
 }
+/* The dashboard owns the viewport. The only persistent chrome is its feedback row. */
 body[data-page="board"] #view:has(#dashboard) {
-  width: min(96%, 1460px);
-  padding-block: 10px 18px;
+  width: 100%;
+  padding: 0;
 }
 #dashboard {
-  padding: 0;
-  overflow: hidden;
+  height: var(--visible-height, 100dvh);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--bg);
 }
-#dashboard .sectionHead {
-  padding: 10px 16px;
-}
-#dashboard h2 {
-  font-size: 18px;
-  min-width: 0;
+#dashboard > :is(.loading, .empty) {
+  align-self: center;
+  overflow-wrap: anywhere;
 }
 #dashboard iframe {
-  height: max(320px, calc(100dvh - 245px));
+  height: 100%;
+  min-height: 0;
+}
+#board-note {
+  border-top: 1px solid var(--line);
+  background: var(--card);
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+#board-note .note-row {
+  max-width: 1440px;
+  margin: auto;
+}
+#board-note h1 {
+  font-size: 14px;
+  letter-spacing: 0;
+  max-width: 32%;
+  margin-right: 12px;
+  flex: none;
+}
+#board-note input {
+  flex: 1;
+  padding-block: 8px;
 }
 @media (max-width: 760px) {
-  #dashboard iframe {
-    height: max(240px, calc(100dvh - 210px));
+  #board-note h1 {
+    display: none;
   }
-  #dashboard h2 {
+  #board-note input {
     font-size: 16px;
   }
 }

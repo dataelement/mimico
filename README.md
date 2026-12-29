@@ -65,7 +65,7 @@ Open the [local console](http://127.0.0.1:3000/). The interface defaults to Engl
 The home screen shows a floating island. Click the grid in the upper right or press **Ctrl+K** or **⌘K** to open **More**.
 
 1. Choose **More → Examples**. Under **Home solar & storage**, click **Run example** to compare batteries with capacities of 0, 4, and 8 kWh.
-2. Open the dashboard (`#board/<version>`) and adjust the battery capacity. See how much power the household buys from the grid in the evening and what it costs. Trying different values leaves the saved settings intact.
+2. Click the dashboard to open it in a new tab (`#board/<version>`). Adjust the battery capacity. See how much power the household buys from the grid in the evening and what it costs. Trying different values leaves the saved settings intact.
 3. Choose **More → Recent activity → Replay**. Drag the timeline or step through the recorded actions and results. Replay never runs the commands again.
 
 You can also try **Tech newsroom** to simulate publishing an article or **Portfolio replay** to compare allocations of stocks and bonds. Each has its own directory and keeps its data local. **Run example** runs an offline program without waking the lead agent or using an agent slot.

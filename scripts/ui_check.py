@@ -27,14 +27,15 @@ def run(url):
         b = p.chromium.launch(
             executable_path=shutil.which("chromium"), args=["--no-sandbox"]
         )
-        pg = b.new_page(locale="zh-CN", viewport={"width": 1360, "height": 900})
+        context = b.new_context(locale="zh-CN", viewport={"width": 1360, "height": 900})
         errors = []
-        pg.on("pageerror", lambda e: errors.append(str(e)))
-        pg.on(
+        context.on("weberror", lambda e: errors.append(str(e.error)))
+        context.on(
             "console",
             lambda m: errors.append(m.text[:160]) if m.type == "error" else None,
         )
-        pg.set_default_timeout(20000)
+        context.set_default_timeout(20000)
+        pg = context.new_page()
         pg.goto(url)
 
         def click(cmd):
@@ -51,6 +52,32 @@ def run(url):
         def submit():
             pg.locator("#editor button.primary").click()
             pg.locator("dialog").wait_for(state="hidden")
+
+        def open_board(link):
+            source = pg.url
+            href = link.get_attribute("href")
+            assert href.startswith("#board/") and href.removeprefix("#board/").isdigit()
+            assert link.get_attribute("target") == "_blank"
+            assert {"noopener", "noreferrer"} <= set(link.get_attribute("rel").split())
+            with context.expect_page() as opened:
+                link.click()
+            board = opened.value
+            frame = board.frame_locator("#dashboard iframe")
+            frame.locator("button:enabled").first.wait_for()
+            assert board.url == url + "/" + href
+            assert board.evaluate("window.opener === null")
+            assert pg.url == source and not pg.is_visible("#dashboard")
+            assert not board.is_visible("#bar")
+            assert board.locator("#dashboard").evaluate("""el => {
+                const r = el.getBoundingClientRect();
+                return Math.abs(r.x) <= 1 && Math.abs(r.y) <= 1 &&
+                    Math.abs(r.width - innerWidth) <= 1 &&
+                    Math.abs(r.height - innerHeight) <= 1;
+            }""")
+            sandbox = board.get_attribute("#dashboard iframe", "sandbox")
+            assert sandbox == "allow-scripts"
+            board.wait_for_selector("#board-note input")
+            return board
 
         pg.wait_for_selector(".hero")
         assert pg.locator("html").get_attribute("lang") == "en"
@@ -112,32 +139,36 @@ def run(url):
         nav("examples")
         for idx, key in enumerate(("media", "portfolio", "solar")):
             click("example:" + key)
-            pg.wait_for_selector('[data-cmd^="open:"]')
-            pg.locator(".appcard").nth(idx).locator('.cover[data-cmd^="open:"]').click()
-            pg.wait_for_selector("#dashboard iframe")
-            assert "#board/" in pg.url and not pg.is_visible("dialog")
+            card = pg.locator(".appcard").nth(idx)
+            board = open_board(card.locator("a.cover"))
             if key == "solar":
-                pg.reload()
-            frame = pg.frame_locator("iframe")
-            frame.locator("button").first.wait_for()
-            pg.wait_for_function("!!document.querySelector('iframe')")
-            pg.wait_for_timeout(750)
+                second = open_board(card.locator('a.btn[href^="#board/"]'))
+                assert second.url == board.url
+                draft = "保留在另一个标签页"
+                second.fill("#board-note input", draft)
+                board.bring_to_front()
+                board.reload()
+            frame = board.frame_locator("#dashboard iframe")
+            frame.locator("button:enabled").first.wait_for()
             print("dashboard", key, frame.locator("body").inner_text()[:130])
             assert "加载失败" not in frame.locator("body").inner_text()
             if key == "solar":
+                assert board.url == second.url
                 # Select actual text in the isolated app. Only the explicit
                 # quote action may change the feedback draft.
                 frame.locator("h1").select_text()
-                pg.wait_for_selector("[data-cite]")
-                assert pg.locator("#board-note input").input_value() == ""
-                pg.locator("[data-cite]").click()
-                quote = pg.locator("#board-note input").input_value()
+                board.wait_for_selector("[data-cite]")
+                assert board.input_value("#board-note input") == ""
+                board.locator("[data-cite]").click()
+                quote = board.input_value("#board-note input")
                 assert "「家庭光储分析」" in quote
-                pg.fill("#board-note input", quote + "请比较储能方案")
-                pg.locator("#board-note button.send").click()
-                pg.wait_for_selector('.updates:has-text("已收到反馈")')
+                board.fill("#board-note input", quote + "请比较储能方案")
+                board.locator("#board-note button.send").click()
+                board.wait_for_selector('.updates:has-text("已收到反馈")')
                 assert frame.locator("button").first.is_visible()
-            click("leaveboard")
+                assert second.input_value("#board-note input") == draft
+                second.close()
+            board.close()
             pg.wait_for_selector('body[data-page="examples"]')
         click("workflow:solar")
         pg.locator("#editor button.primary").click()
@@ -244,6 +275,8 @@ def run(url):
         pg.wait_for_selector('dialog [data-cmd="pause:root"]')
         click("close")
         nav("board")
+        board = open_board(pg.locator('.appcard a.btn[href^="#board/"]').first)
+        board.close()
         click("buildboard")
         pg.fill("#editor textarea", "展示最近一个月的温度曲线")
         submit()

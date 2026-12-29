@@ -20,7 +20,7 @@ DSH agents can use [public HTTPS](docker.md#network-access) by default. Programs
 
 ## Human feedback guides the next action
 
-The home screen shows current activity. Chat and management controls open on demand. The lead agent can build dashboards and choose which results to show for each goal.
+The home screen shows current activity. Chat and management controls open on demand. The lead agent can build dashboards and choose which results to show for each goal. Each dashboard opens in its own browser tab so people can compare results while keeping the conversation open.
 
 People can give feedback through dashboards, activity records, or chat without classifying it. Feedback wakes a sleeping lead agent. A manual pause takes priority. The agent can ask for help when it lacks a capability or permission.
 
@@ -49,3 +49,4 @@ To assess autonomy, record what people supplied in advance, where they intervene
 | v5 | [Model settings](../tests/test_context_runtime.py) replace the fixed 65,536-token window. Live Context and DSH share one budget so manual edits and automatic compaction use the same limits. Existing connections without limits default to 128,000 tokens and 4,096 output tokens. |
 | v6 | [Tool authorization](../tests/test_http_tools.py) separates defining an operation from granting it access. Owners can connect a key or token in chat without editing the deployment. Existing host connections keep their permissions. |
 | v7 | [Browser authorization](../integrations/oauth_browser.py) and [token renewal](../integrations/oauth2.py) let agents build authenticated tools without receiving credentials. [Grants](../tests/test_tool_grants.py) bind each operation to one account. Existing keys and Bearer tokens still work. |
+| v8 | [Dashboard links](../scripts/ui_check.py) now open a new tab to preserve the original view. Existing links still work, and each tab keeps its own feedback draft. |

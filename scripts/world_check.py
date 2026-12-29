@@ -124,13 +124,15 @@ def check():
         browser = pw.chromium.launch(
             executable_path=shutil.which("chromium"), headless=True
         )
-        page = browser.new_page(locale="zh-CN", reduced_motion="reduce")
-        page.set_default_timeout(15000)
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        page.route("**/*", handle)
-        page.add_init_script(
-            "if(window===top)localStorage.setItem('mimico.language','zh')"
+        context = browser.new_context(locale="zh-CN", reduced_motion="reduce")
+        context.set_default_timeout(15000)
+        context.on("weberror", lambda e: errors.append(str(e.error)))
+        context.route("**/*", handle)
+        context.add_init_script(
+            "if(window===top && location.origin==='https://island.invalid')"
+            "localStorage.setItem('mimico.language','zh')"
         )
+        page = context.new_page()
         page.goto("https://island.invalid/")
         page.wait_for_selector(".waypost")
         assert page.locator(".island-marker").count() == 1
@@ -189,8 +191,45 @@ def check():
         page.wait_for_selector('dialog pre:text("print(42)")')
         page.keyboard.press("Escape")
         page.click(".observatory")
-        page.click('.island-entry[data-cmd="open:3"]')
-        page.frame_locator("iframe").get_by_text("看板内容").wait_for()
+        source = page.url
+        link = page.locator('dialog a.island-entry[href="#board/3"]')
+        assert link.get_attribute("target") == "_blank"
+        assert {"noopener", "noreferrer"} <= set(link.get_attribute("rel").split())
+        with context.expect_page() as opened:
+            link.click()
+        board = opened.value
+        board.set_viewport_size({"width": 350, "height": 900})
+        board.frame_locator("#dashboard iframe").get_by_text("看板内容").wait_for()
+        assert board.url == "https://island.invalid/#board/3"
+        assert board.evaluate("window.opener === null")
+        assert not board.is_visible("#bar")
+        assert board.is_visible("#board-note input")
+        assert board.evaluate("""() => {
+            const root = document.documentElement;
+            return root.scrollWidth === innerWidth && root.scrollHeight === innerHeight;
+        }""")
+        assert page.url == source and link.is_visible()
+        # An update offers a separate tab, leaving the current version and draft intact.
+        board.fill("#board-note input", "旧版反馈")
+        previous = next(a for a in data["assets"] if a["id"] == 3)
+        previous["active"] = 0
+        data["assets"].append(dict(previous, id=6, active=1, title="新版看板"))
+        newer = board.locator('.updates a[href="#board/6"]')
+        with context.expect_page() as updated:
+            newer.click()
+        latest = updated.value
+        latest.frame_locator("iframe").get_by_text("看板内容").wait_for()
+        assert latest.title() == "新版看板 · Mimico"
+        assert board.input_value("#board-note input") == "旧版反馈"
+        latest.locator('#board-note a[href="#board"]').click()
+        latest.wait_for_selector('#bar:not([hidden])')
+        assert latest.url.endswith("#board")
+        latest.close()
+        board.reload()
+        board.wait_for_selector('#dashboard .empty a[href="#board/6"]')
+        assert board.locator("iframe").count() == 0
+        board.close()
+        page.wait_for_selector('dialog a.island-entry[href="#board/6"]')
         page.keyboard.press("Escape")
         page.click('.island-marker[data-cmd="island:agents"]')
         assert page.locator("dialog .island-entry").count() == 12

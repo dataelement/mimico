@@ -65,7 +65,7 @@ Ouvrez la [console locale](http://127.0.0.1:3000/). Vous pouvez faire ce premier
 La page d’accueil affiche une île flottante en plein écran. Le bouton en forme de grille en haut à droite ouvre le menu « Plus », qui donne accès aux différentes pages. Vous pouvez aussi ouvrir ce menu avec Ctrl + K ou ⌘ + K.
 
 1. Ouvrez « Plus → Exemples ». Sur la carte « Solaire et batterie à domicile », cliquez sur « Lancer l’exemple ». Vous verrez sur la même page une comparaison des scénarios sans batterie (0 kWh), avec une batterie de 4 kWh et avec une batterie de 8 kWh.
-2. Cliquez sur le tableau de bord pour l’ouvrir sur sa propre page (`#board/<version>`). Faites varier la capacité de la batterie et comparez les valeurs « Achats du soir (kWh) » et « Coût par jour ». La simulation laisse la configuration enregistrée intacte.
+2. Cliquez sur le tableau de bord pour l’ouvrir dans un nouvel onglet (`#board/<version>`). Faites varier la capacité de la batterie et comparez les valeurs « Achats du soir (kWh) » et « Coût par jour ». La simulation laisse la configuration enregistrée intacte.
 3. Dans « Plus », ouvrez « Activité récente » et cliquez sur « Revoir ». Déplacez le curseur ou avancez pas à pas pour consulter les actions et leurs résultats. La relecture ne relance aucune commande.
 
 La page « Exemples » propose aussi « Rédaction tech », qui simule la publication sur un compte consacré aux technologies, et « Simulation de portefeuille », qui retrace les rendements d’un portefeuille d’actions et d’obligations. Chaque exemple a son propre répertoire et conserve ses données en local. « Lancer l’exemple » exécute uniquement le programme hors ligne de ce répertoire, sans occuper de place dans le quota d’agents ni réveiller l’agent principal.

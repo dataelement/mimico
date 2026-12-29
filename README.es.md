@@ -65,7 +65,7 @@ Abre la [consola local](http://127.0.0.1:3000/). Para esta primera prueba no nec
 La página de inicio muestra una isla flotante a pantalla completa. El botón de la cuadrícula, arriba a la derecha, abre el menú «Más», desde el que puedes acceder a las distintas páginas de la consola. También puedes abrirlo con Ctrl + K o ⌘ + K.
 
 1. Abre «Más → Ejemplos» y pulsa «Ejecutar ejemplo» en «Energía solar en casa». La misma página muestra los resultados y compara las opciones de 0, 4 y 8 kWh de almacenamiento.
-2. Pulsa el panel para abrirlo en su propia página (`#board/<versión>`). Ajusta la capacidad de la batería y comprueba cómo cambian los valores de «Compra nocturna (kWh)» y «Coste diario». La simulación conserva la configuración guardada.
+2. Pulsa el panel para abrirlo en una pestaña nueva (`#board/<versión>`). Ajusta la capacidad de la batería y comprueba cómo cambian los valores de «Compra nocturna (kWh)» y «Coste diario». La simulación conserva la configuración guardada.
 3. En «Más», entra en «Actividad reciente» y pulsa «Reproducir». Arrastra la barra de progreso o avanza paso a paso para ver las acciones y los resultados de aquel momento. La reproducción no vuelve a ejecutar los comandos.
 
 En «Ejemplos» también encontrarás «Redacción de tecnología», donde puedes publicar artículos en una cuenta simulada, y «Simulador de cartera», que reproduce la rentabilidad de una cartera de acciones y bonos. Cada ejemplo tiene su propio directorio y guarda los datos exclusivamente en el equipo local. «Ejecutar ejemplo» solo ejecuta el programa sin conexión de ese directorio. El ejemplo no cuenta para el límite de agentes ni activa al agente principal.

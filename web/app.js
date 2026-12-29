@@ -93,6 +93,11 @@ const btn = (text, cmd, cls = "", icon = "") =>
   `<button type="button" data-cmd="${esc(cmd)}" class="${cls}">${icon ? ic(icon, 16) : ""}${esc(text)}</button>`;
 const link = (text, key) =>
   `<a class="btn tiny" href="#${key}">${text} ${ic("next", 14)}</a>`;
+// Use ordinary links so keyboard, middle-click and copy-link work in every view.
+function boardLink(id, label, cls = "btn primary", content) {
+  const hint = t("在新标签页打开");
+  return `<a href="#board/${esc(id)}" target="_blank" rel="noopener noreferrer" class="${cls}" title="${hint}" aria-label="${esc(label)} · ${hint}">${content ?? ic("goto", 16) + esc(label)}</a>`;
+}
 const titles = {
   home: t("此刻"),
   activity: t("最近进展"),
@@ -267,6 +272,7 @@ const current = () =>
 
 function nav() {
   document.body.dataset.page = route;
+  if ($("#bar").hidden) return;
   document.querySelectorAll("#bar a").forEach((el) => {
     const on = el.hash === "#" + route;
     el.classList.toggle("active", on);
@@ -437,7 +443,7 @@ function recent() {
    <button data-cmd="${action}" class="story-link"><h3 class="clamp">${esc(goal?.title || r.title)}</h3>
    <p class="clamp">${esc(ended || failed ? eventText(e) : stepName(e))}</p></button>
    <div class="quick">${btn(t("回放过程"), "replay:" + r.id, "watch", "play")}
-   ${r.app ? btn(t("打开看板"), "open:" + r.app.id, "tiny", "goto") : ""}
+   ${r.app ? boardLink(r.app.id, t("打开看板"), "btn tiny") : ""}
    ${btn(t("反馈"), "remark:" + e.id, "tiny", "feedback")}</div>
   </article>`;
       })
@@ -840,10 +846,15 @@ function applications(example = false) {
           installed = example
             ? assets.find((x) => x.kind === "app" && x.example_id === name)
             : a;
-        const cmd = installed ? "open:" + installed.id : "example:" + name;
-        return `<article class="card appcard"><button class="cover" data-cmd="${cmd}" aria-label="${installed ? t("打开") : t("添加")} ${esc(a.title)}">${covers(spec)}</button><div class="pad"><div class="between"><h2>${esc(a.title)}</h2>${spec ? mono(t("模拟数据")) : ""}</div>
+        const cover = installed
+          ? boardLink(installed.id, t("打开") + " " + a.title, "cover", covers(spec))
+          : `<button class="cover" data-cmd="example:${esc(name)}" aria-label="${t("添加")} ${esc(a.title)}">${covers(spec)}</button>`;
+        const action = installed
+          ? boardLink(installed.id, t("打开看板"), example ? "btn ghost" : "btn primary")
+          : btn(t("添加看板"), "example:" + name, "ghost", "plus");
+        return `<article class="card appcard">${cover}<div class="pad"><div class="between"><h2>${esc(a.title)}</h2>${spec ? mono(t("模拟数据")) : ""}</div>
  <p class="sub clamp">${esc(spec?.description || a.description)}</p>
- <div class="actions">${example ? btn(t("运行示例"), "workflow:" + name, "primary", "play") : ""}${btn(installed ? t("打开看板") : t("添加看板"), cmd, example ? "ghost" : "primary", "goto")}${spec ? btn(t("作为目标"), "goal:" + name, "tiny") : ""}</div></div></article>`;
+ <div class="actions">${example ? btn(t("运行示例"), "workflow:" + name, "primary", "play") : ""}${action}${spec ? btn(t("作为目标"), "goal:" + name, "tiny") : ""}</div></div></article>`;
       })
       .join("")}</div>` +
     (!apps.length
@@ -866,7 +877,7 @@ function watchBoard() {
   if (!panel) return;
   const board = state.assets.find((a) => a.id === frameVersion);
   if (!board) return;
-  const active = assets.find((a) => a.name === board.name);
+  const active = assets.find((a) => a.kind === "app" && a.name === board.name);
   const last = boardChecks.get(frameVersion);
   let label = "",
     text = "";
@@ -894,7 +905,7 @@ function watchBoard() {
     if (result) text = result.text;
   }
   panel.querySelector(".updates").innerHTML =
-    `${active && active.id !== frameVersion ? btn(t("打开新版看板"), "open:" + active.id, "primary", "goto") : ""}${label ? `<strong>${label}</strong><span>${esc(text)}</span>` : ""}`;
+    `${active && active.id !== frameVersion ? boardLink(active.id, t("打开新版看板")) : ""}${label ? `<strong>${label}</strong><span>${esc(text)}</span>` : ""}`;
 }
 function bindBoard(a) {
   const panel = $("#board-note");
@@ -1398,6 +1409,7 @@ async function refresh(force = false) {
       badge,
       btn,
       ic,
+      boardLink,
     });
     if (directory.innerHTML !== content) {
       const focus = document.activeElement?.dataset.cmd;
@@ -1452,6 +1464,7 @@ async function navigate() {
   const authorization = oauthReturn();
   const service = /^#connect\/([a-z][a-z0-9_-]{0,47})$/.exec(location.hash);
   route = service ? "settings" : current();
+  $("#bar").hidden = !!boardId();
   filter = "";
   more = [];
   window.scrollTo(0, 0);
@@ -1540,28 +1553,29 @@ function program(kind, a = {}) {
   );
 }
 let frameVersion;
-function leaveBoard() {
-  if (window.history.state?.mimicoBoard) window.history.back();
-  else location.hash = "board";
-}
 async function showBoard(id) {
   frameVersion = id;
-  const asset = assets.find((a) => a.id === id && a.kind === "app");
+  const asset = state.assets.find((a) => a.id === id && a.kind === "app");
   const heading = asset?.title || t("业务看板");
   document.title = heading + " · Mimico";
-  $("#view").innerHTML =
-    `<section id="dashboard" class="card"><div class="sectionHead"><h2 class="cut">${esc(heading)}</h2><button type="button" data-cmd="leaveboard" class="ghost" aria-label="${t("关闭")}">${ic("x")}</button></div><div id="canvas"><div class="loading" role="status"></div></div></section>`;
-  const container = $("#canvas");
+  $("#view").innerHTML = `<section id="dashboard" aria-label="${esc(heading)}"><div class="loading" role="status"></div></section>`;
+  const container = $("#dashboard");
   try {
-    if (!asset) throw Error(t("版本已变更，请重新打开看板"));
+    if (!asset?.active) throw Error(t("版本已变更，请重新打开看板"));
     const a = await api("version/" + id);
     if (!container.isConnected) return;
-    launch(a, container);
+    if (!a.active || a.kind !== "app" || a.id !== id)
+      throw Error(t("版本已变更，请重新打开看板"));
+    launch(a, container, heading);
   } catch (err) {
-    container.innerHTML = `<p class="pad">${esc(err.message)}</p>`;
+    const latest = assets.find((a) => a.kind === "app" && a.name === asset?.name);
+    const open = latest && latest.id !== id
+      ? boardLink(latest.id, t("打开新版看板"))
+      : link(t("业务看板"), "board");
+    container.innerHTML = empty("board", esc(heading), esc(err.message), open);
   }
 }
-function launch(a, container) {
+function launch(a, container, heading) {
   const bridge = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><script>
  let counter=0;const pending=new Map();
  window.mimico={call(payload={}){const id=++counter;return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});parent.postMessage({id,payload},'*')})}};
@@ -1573,11 +1587,14 @@ function launch(a, container) {
     if(selected)parent.postMessage({selected},'*');
  });
  </script>`;
-  container.innerHTML = `<iframe title="${t("业务看板")}" sandbox="allow-scripts"></iframe><form id="board-note"><div class="citation" hidden><button class="tiny" type="button" data-cite><span>${t("引用到反馈")}</span><span class="cut"></span></button><button type="button" class="tiny" data-dismiss aria-label="${t("忽略选文")}">${ic("x", 15)}</button></div><div class="updates" role="status"></div>
-    <div class="note-row"><img src="art/avatar.svg" width="30" alt=""><input required maxlength="8000" aria-label="${t("对当前看板反馈")}" placeholder="${t("写下反馈，或选中文字引用…")}"><button class="primary send" aria-label="${t("发送反馈")}">${ic("feedback", 17)}</button>
+  container.innerHTML = `<iframe title="${esc(heading)}" sandbox="allow-scripts"></iframe><form id="board-note"><div class="citation" hidden><button class="tiny" type="button" data-cite><span>${t("引用到反馈")}</span><span class="cut"></span></button><button type="button" class="tiny" data-dismiss aria-label="${t("忽略选文")}">${ic("x", 15)}</button></div><div class="updates" role="status"></div>
+    <div class="note-row">
+    <a href="#board" class="btn ghost" aria-label="${t("业务看板")}" title="${t("业务看板")}">${ic("prev", 16)}<img src="art/avatar.svg" width="28" alt=""></a>
+    <h1 class="cut" title="${esc(heading)}">${esc(heading)}</h1>
+    <input required maxlength="8000" aria-label="${t("对当前看板反馈")}" placeholder="${t("写下反馈，或选中文字引用…")}"><button class="primary send" aria-label="${t("发送反馈")}">${ic("feedback", 17)}</button>
     <button type="button" data-cmd="version:${a.id}" class="ghost" aria-label="${t("看板源代码")}" title="${t("看板源代码")}">${ic("code", 18)}</button></div></form>`;
   bindBoard(a);
-  $("iframe").srcdoc =
+  container.querySelector("iframe").srcdoc =
     "<!doctype html>" +
     bridge +
     (a.example_id
@@ -1586,7 +1603,7 @@ function launch(a, container) {
     ).replace(/<!doctype[^>]*>/i, "");
 }
 window.addEventListener("message", async (e) => {
-  const target = $("iframe")?.contentWindow;
+  const target = $("#dashboard iframe")?.contentWindow;
   if (!target || target !== e.source) return;
   if (typeof e.data?.selected === "string") {
     // A frame can only suggest text. Rendering it must not send a message,
@@ -1687,7 +1704,7 @@ async function execute(cmd) {
   if (k === "island") {
     return modal(
       locations[id],
-      `<div data-island="${id}">${islandDirectory(state, id, { esc, badge, btn, ic })}</div>`,
+      `<div data-island="${id}">${islandDirectory(state, id, { esc, badge, btn, ic, boardLink })}</div>`,
     );
   }
   if (k === "statusmenu") return rootMenu();
@@ -1894,7 +1911,7 @@ async function execute(cmd) {
     .map((g) => assets.find((v) => v.kind === "app" && v.name === g.name))
     .filter(Boolean)
     .map((v) =>
-      btn(t("打开") + " " + v.title, "open:" + v.id, "primary", "goto"),
+      boardLink(v.id, t("打开") + " " + v.title),
     )
     .join(
       "",
@@ -1953,14 +1970,6 @@ async function execute(cmd) {
   }
   if (k === "example")
     return act("example", { name: id }, t("已安装，打开看板开始体验"));
-  if (k === "leaveboard") return leaveBoard();
-  if (k === "open") {
-    const address = "#board/" + i;
-    if (boardId())
-      window.history.replaceState(window.history.state, "", address);
-    else window.history.pushState({ mimicoBoard: true }, "", address);
-    return navigate();
-  }
   if (k === "newapp" || k === "newtool") return program(k.slice(3));
   if (k === "edit") {
     const v = await api("version/" + i);
@@ -2033,7 +2042,7 @@ async function execute(cmd) {
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-cmd]");
   if (e.target.closest("#connections")) return;
-  if (e.target.closest("a") && dlg.open) close();
+  if (e.target.closest('a:not([target="_blank"])') && dlg.open) close();
   if (
     player &&
     ["event", "remark", "feedback", "island", "agent"].includes(
@@ -2056,7 +2065,6 @@ document.addEventListener("keydown", (e) => {
     menu();
     return;
   }
-  if (!dlg.open && boardId() && e.key === "Escape") return leaveBoard();
   if (!dlg.open && openChat && e.key === "Escape") toggleChat(false);
   if (!dlg.open && player && e.key === "Escape") execute("exitplay");
   if (e.key === "Enter" && e.target.matches('[role="button"]'))

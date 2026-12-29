@@ -95,7 +95,7 @@ export function islandMarkers(state, { esc, statuses }) {
   return html;
 }
 
-export function islandDirectory(state, section, { esc, badge, btn, ic }) {
+export function islandDirectory(state, section, { esc, badge, btn, ic, boardLink }) {
   const { agents, tools, apps, environment, versions } = islandInventory(state);
 
   function entry(command, name, detail, right) {
@@ -110,7 +110,8 @@ export function islandDirectory(state, section, { esc, badge, btn, ic }) {
     const info = a.name + " · " + t("当前 v{0}", a.id) + history;
     if (a.kind === "tool")
       return entry("version:" + a.id, a.title, info, ic("tools"));
-    return `<div class="island-board">${entry("open:" + a.id, a.title, info, ic("goto"))}
+    const content = `<span class="grow"><strong class="cut">${esc(a.title)}</strong><small class="cut">${esc(info)}</small></span>${ic("goto")}`;
+    return `<div class="island-board">${boardLink(a.id, a.title, "row island-entry", content)}
       ${btn(t("版本"), "version:" + a.id, "tiny", "code")}</div>`;
   }
 

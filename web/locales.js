@@ -16,6 +16,12 @@ export const strings = {
     "Activité récente",
   ],
   业务看板: ["Dashboards", "ダッシュボード", "Paneles", "Tableaux de bord"],
+  在新标签页打开: [
+    "Open in a new tab",
+    "新しいタブで開く",
+    "Abrir en una pestaña nueva",
+    "Ouvrir dans un nouvel onglet",
+  ],
   目标: ["Goals", "目標", "Objetivos", "Objectifs"],
   智能体: ["Agents", "エージェント", "Agentes", "Agents"],
   工具: ["Tools", "ツール", "Herramientas", "Outils"],
