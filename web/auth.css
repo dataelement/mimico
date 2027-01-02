@@ -1,0 +1,164 @@
+/* Share the island, mascot, and focus styles with onboarding. */
+main {
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: 82px 56px;
+}
+section {
+  width: min(100%, 444px);
+  padding: 32px clamp(20px, 4vw, 34px);
+}
+section[data-account] {
+  width: min(100%, 544px);
+}
+#title:focus {
+  outline: none;
+}
+#screen {
+  text-align: start;
+  margin-top: 22px;
+}
+#notice:not(:empty), #error:not(:empty) {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#notice:not(:empty) {
+  background: #c4fc6210;
+  color: var(--lime);
+}
+#error:not(:empty) {
+  background: #ff9c7f12;
+}
+.auth-field {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0;
+  font-size: 14px;
+  font-weight: 550;
+}
+.auth-field small, .hint {
+  line-height: 1.45;
+  font-size: 13px;
+}
+.auth-field input, .auth-field select {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-align: start;
+  margin: 0;
+  padding: 11px 14px;
+}
+.remember {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 3px 0 7px;
+}
+.remember input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  flex: none;
+  cursor: pointer;
+  accent-color: var(--lime);
+}
+button:disabled {
+  opacity: 0.62;
+  cursor: progress;
+}
+summary {
+  font-size: 14px;
+  color: var(--lime);
+  cursor: pointer;
+}
+details pre {
+  margin: 5px 0 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  user-select: all;
+}
+details pre span {
+  white-space: nowrap;
+}
+.account-row, .auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.account-row {
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+}
+.account-row strong {
+  overflow-wrap: anywhere;
+}
+.account-row small {
+  display: block;
+  font-size: 13px;
+}
+.auth-users {
+  padding: 0;
+  margin: 0 0 16px;
+  list-style: none;
+}
+.account-row button, .auth-actions button {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  background: #ffffff08;
+  color: inherit;
+  min-height: 41px;
+  font-size: 14px;
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.auth-actions button {
+  flex: 1 1 auto;
+}
+.account-row button:hover, .auth-actions button:hover {
+  border-color: var(--muted);
+  background: #ffffff10;
+}
+button.caution {
+  color: #ffb498;
+}
+.auth-back {
+  display: block;
+  text-align: center;
+  line-height: 1.5;
+}
+.auth-actions {
+  margin-block: 16px;
+}
+.auth-role {
+  color: var(--lime);
+}
+@media (max-height: 820px) {
+  .bean {
+    width: 82px;
+    top: -56px;
+  }
+  main {
+    padding-block: 57px 26px;
+  }
+  section {
+    padding-block: 24px;
+  }
+  #title {
+    margin-top: 14px;
+  }
+  #screen {
+    margin-top: 15px;
+  }
+}

@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from fastapi.testclient import TestClient
+from console_client import admin_client
 
 from integrations import connections, oauth2
 from integrations.vault import Vault
@@ -89,7 +89,7 @@ class Grants(unittest.TestCase):
     def start(self):
         app = create(self.home, profile="mimico", extensions=[connections.register])
         self.engine = app.state.engine
-        self.client = TestClient(
+        self.client = admin_client(
             app,
             base_url=ORIGIN,
             follow_redirects=False,
@@ -172,7 +172,10 @@ class Grants(unittest.TestCase):
         self.finish((path + "x", state), "error")
         self.finish((path, state), "error", code=["one", "two"])
         cookies = dict(self.client.cookies)
-        self.client.cookies.clear()
+        # Remove only the OAuth binding cookie. The admin must stay signed in.
+        for key in cookies:
+            if not key.endswith("mimico-session"):
+                del self.client.cookies[key]
         self.finish((path, state), "error")
         self.client.cookies.update(cookies)
         self.exchange.assert_not_called()

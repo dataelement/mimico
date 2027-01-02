@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
+from console_client import admin_client
 
 from mimico import protocol, sandbox
 from mimico.api import create
@@ -57,7 +57,7 @@ class TemplateCompatibility(unittest.TestCase):
         app = create(self.home, model=object())
         self.engine = app.state.engine
         self.addCleanup(self.engine.close)
-        client = TestClient(app, headers={"X-Mimico": "console"})
+        client = admin_client(app, headers={"X-Mimico": "console"})
         self.addCleanup(client.close)
         return client
 

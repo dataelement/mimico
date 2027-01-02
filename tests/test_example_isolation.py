@@ -5,7 +5,7 @@ import unittest
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from fastapi.testclient import TestClient
+from console_client import admin_client
 
 from mimico import dsh, sandbox
 from mimico.api import create
@@ -23,7 +23,7 @@ class ExampleIsolation(unittest.TestCase):
         self.engine = app.state.engine
         self.addCleanup(self.engine.close)
         self.assets = self.engine.assets
-        self.client = TestClient(app, headers={"X-Mimico": "console"})
+        self.client = admin_client(app, headers={"X-Mimico": "console"})
         self.addCleanup(self.client.close)
 
     def goal(self, **data):

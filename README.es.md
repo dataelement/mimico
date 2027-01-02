@@ -35,7 +35,13 @@ Desde la raíz del repositorio, ejecuta el siguiente comando.
 docker compose up -d --build
 ```
 
-Abre [http://127.0.0.1:3000/](http://127.0.0.1:3000/) para conectar un modelo y [dar un objetivo a Mimico](#dar-un-objetivo-a-mimico). Compose carga la guía inicial, las conexiones y la extensión de búsqueda. La herramienta `web_search` empieza desactivada. Los ejemplos no se preinstalan.
+Si la instancia es nueva o si actualizas desde una versión sin cuentas, ejecuta este comando una vez cuando la consola esté en marcha. Introduce el código de un solo uso en la [consola](http://127.0.0.1:3000/) antes de que pasen 15 minutos para crear la primera cuenta de administrador. En las visitas siguientes, inicia sesión con tu nombre de usuario y contraseña.
+
+```sh
+docker compose exec -u 1000 -w /opt/app console python -m mimico.accounts setup
+```
+
+Conecta un modelo y [da un objetivo a Mimico](#dar-un-objetivo-a-mimico). Compose carga la guía inicial, las conexiones y la extensión de búsqueda. La herramienta `web_search` empieza desactivada. Los ejemplos no se preinstalan.
 
 Detén Mimico con `docker compose stop` y vuelve a iniciarlo con `docker compose up -d`. Al reiniciar Docker, Mimico se inicia automáticamente salvo que lo hayas detenido manualmente.
 
@@ -59,6 +65,8 @@ python -m mimico --examples
 ```
 
 La imagen se construye con la versión fija 0.3.0rc2 del SDK. El proceso del servicio necesita acceso al socket local `/var/run/docker.sock`. Si solo quieres probar los ejemplos sin conexión, puedes omitir la creación de la imagen y ejecutar `MIMICO_HOME=.var/examples python -m mimico --profile native --examples`.
+
+Para la configuración inicial, abre otra terminal en la raíz del repositorio, activa el mismo entorno virtual y ejecuta `python -m mimico.accounts setup` con el mismo valor de `MIMICO_HOME` que usa el servidor. Introduce el código en la consola para crear la primera cuenta de administrador.
 
 ### Probar un ejemplo sin modelo
 
@@ -149,7 +157,9 @@ Con `from mimico import tools`, Mimico puede descubrir herramientas y llamarlas 
 
 ## Despliegue
 
-Compose publica el puerto de la consola solo en la interfaz de bucle local del host de forma predeterminada. La consola está pensada para un único administrador de confianza, que puede ejecutar código, consultar el historial e iniciar operaciones en los servicios conectados. Si vas a permitir el acceso desde el exterior, añade una capa de autenticación y TLS delante de la consola. Protege por separado las rutas de los procesos de trabajo (worker) según la [documentación de los dispositivos](docs/connectors.md). No expongas directamente el puerto del servicio. Se recomienda usar una cuenta de Linux o una máquina virtual dedicada y limitar el espacio en disco, la CPU y la memoria del espacio de trabajo.
+Crea [cuentas](docs/accounts.md) solo para personas de confianza. Todos los usuarios comparten el agente y el historial. Los miembros pueden chatear y crear objetivos, lo que puede generar costes por el uso del modelo y desencadenar acciones externas. Los administradores también gestionan usuarios, herramientas y conexiones.
+
+De forma predeterminada, Compose publica el puerto de la consola solo en la interfaz de bucle local del host. Para el acceso remoto, usa un proxy inverso con HTTPS y protege por separado las rutas de los procesos de trabajo según la [guía de dispositivos](docs/connectors.md). No expongas directamente el puerto del servicio. Usa una cuenta de Linux o una máquina virtual dedicada y limita el espacio en disco, la CPU y la memoria del espacio de trabajo.
 
 | Variable | Valor predeterminado | Uso |
 | --- | --- | --- |

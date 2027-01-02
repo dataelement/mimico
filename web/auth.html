@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#100b20" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Mimico</title>
+    <link rel="icon" href="art/avatar.svg" />
+    <link rel="stylesheet" href="welcome.css" />
+    <link rel="stylesheet" href="auth.css" />
+  </head>
+  <body>
+    <header>
+      <a href="/" id="logo"><img src="art/wordmark.svg" alt="Mimico" /></a>
+      <select id="lang" aria-label="Language"></select>
+    </header>
+    <main>
+      <section aria-labelledby="title">
+        <img class="bean" alt="" src="art/avatar.svg" />
+        <h1 id="title" tabindex="-1">Mimico</h1>
+        <div id="notice" role="status">···</div>
+        <div id="screen"></div>
+        <div id="error" role="alert"></div>
+      </section>
+    </main>
+    <script type="module" src="auth.js"></script>
+  </body>
+</html>

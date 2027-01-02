@@ -108,7 +108,7 @@ def supports(model):
     return model is not None and "image" in getattr(model, "modalities", ())
 
 
-def submit(engine, raw):
+def submit(engine, raw, account=None):
     try:
         b = Submission.model_validate_json(raw)
     except ValidationError:
@@ -145,8 +145,8 @@ def submit(engine, raw):
         pictures.append(_picture(data, mime))
     upload = Upload(b.client_id, pictures)
     if b.kind == "goal":
-        return engine.goal(title=b.text, status="active", upload=upload)
-    return engine.send(b.agent, b.text, upload=upload)
+        return engine.goal(title=b.text, status="active", upload=upload, account=account)
+    return engine.send(b.agent, b.text, upload=upload, account=account)
 
 
 def input_text(event):

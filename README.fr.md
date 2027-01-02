@@ -35,7 +35,13 @@ Nous recommandons **Docker Compose** sur une machine de confiance équipée de D
 docker compose up -d --build
 ```
 
-Ouvrez [http://127.0.0.1:3000/](http://127.0.0.1:3000/) pour connecter un modèle et [donner un objectif à Mimico](#donner-un-objectif-à-mimico). Compose charge le parcours de prise en main, les connexions et l’extension de recherche. L’outil `web_search` est désactivé au départ. Les exemples ne sont pas préinstallés.
+Pour une nouvelle instance ou lors de la mise à niveau depuis une version sans comptes, exécutez cette commande une seule fois après le démarrage de la console. Saisissez le code à usage unique dans la [console](http://127.0.0.1:3000/) dans les 15 minutes pour créer le premier compte administrateur. Par la suite, connectez-vous avec votre nom d’utilisateur et votre mot de passe.
+
+```sh
+docker compose exec -u 1000 -w /opt/app console python -m mimico.accounts setup
+```
+
+Connectez un modèle et [donnez un objectif à Mimico](#donner-un-objectif-à-mimico). Compose charge le parcours de prise en main, les connexions et l’extension de recherche. L’outil `web_search` est désactivé au départ. Les exemples ne sont pas préinstallés.
 
 Arrêtez Mimico avec `docker compose stop` et relancez-le avec `docker compose up -d`. Mimico redémarre automatiquement avec Docker, sauf si vous l’avez arrêté manuellement.
 
@@ -59,6 +65,8 @@ python -m mimico --examples
 ```
 
 La version du SDK est fixée à 0.3.0rc2 dans l’image. Le processus du service doit avoir accès au socket Docker local `/var/run/docker.sock`. Pour essayer uniquement les exemples hors ligne, vous pouvez vous dispenser de construire l’image et lancer `MIMICO_HOME=.var/examples python -m mimico --profile native --examples`.
+
+Pour la configuration initiale, ouvrez un second terminal à la racine du dépôt, activez le même environnement virtuel et exécutez `python -m mimico.accounts setup` avec la même valeur de `MIMICO_HOME` que le serveur. Saisissez le code dans la console pour créer le premier compte administrateur.
 
 ### Essayer un exemple sans modèle
 
@@ -151,9 +159,9 @@ Dans un programme Python, Mimico peut utiliser `from mimico import tools` pour d
 
 ## Déploiement
 
-Par défaut, Compose publie le port de la console uniquement sur l’adresse de bouclage de l’hôte. La console est réservée à un seul administrateur de confiance. Elle permet d’exécuter du code, de consulter l’historique et de lancer des opérations sur les services métier connectés.
+Réservez les [comptes](docs/accounts.md) aux personnes de confiance. Tous les utilisateurs partagent le même agent et le même historique. Les membres peuvent discuter avec l’agent et créer des objectifs. Ces demandes peuvent entraîner des frais d’utilisation du modèle et déclencher des actions externes. Les administrateurs gèrent aussi les utilisateurs, les outils et les connexions.
 
-Pour un accès distant, imposez une authentification et une connexion TLS en amont de la console. Protégez séparément les routes des workers comme indiqué dans le [guide de connexion des appareils](docs/connectors.md). N’exposez jamais directement le port du service. Utilisez de préférence un compte Linux dédié ou une machine virtuelle dédiée et limitez les ressources allouées aux espaces de travail en matière de disque, de processeur et de mémoire.
+Par défaut, Compose limite l’accès à la console à l’adresse de bouclage de l’hôte. Pour l’accès à distance, utilisez un proxy inverse HTTPS et protégez séparément les routes des workers comme indiqué dans le [guide de connexion des appareils](docs/connectors.md). N’exposez jamais directement le port du service. Utilisez un compte Linux ou une machine virtuelle dédiée et limitez les ressources des espaces de travail en matière de disque, de processeur et de mémoire.
 
 | Variable | Valeur par défaut | Rôle |
 | --- | --- | --- |

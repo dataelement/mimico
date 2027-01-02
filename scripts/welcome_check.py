@@ -22,6 +22,7 @@ from test_welcome import Model, guess
 
 from integrations import connections, search, welcome
 from mimico.api import create
+from scripts.accounts_check import bootstrap
 
 KEY = "#connections .single input[type=password]"
 MODEL_URL = "#connections input[name=base]"
@@ -171,6 +172,7 @@ def check(out, *, preset=True):
                 executable_path=shutil.which("chromium"), args=["--no-sandbox"]
             )
             pg = b.new_page(locale="zh-CN", viewport={"width": 1300, "height": 820})
+            bootstrap(pg.context, base, home)
             pg.set_default_timeout(30000)
             errors = []
             pg.on("pageerror", lambda e: errors.append(str(e)))

@@ -7,6 +7,7 @@ import {
   looksSensitive,
   openConnections,
 } from "./connections.js";
+import { authCopy } from "./auth-copy.js";
 import { lang, locale, t, languages, preference } from "./i18n.js";
 import { exampleText, localizedExampleHtml } from "./example-locales.js";
 import {
@@ -40,6 +41,7 @@ const outbox = new Outbox();
 const $ = (q) => document.querySelector(q),
   dlg = $("dialog");
 const paths = {
+  account: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2",
   clip: "m20 11-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.9-2.8l8.6-8.5",
   key: "M13 11a5 5 0 1 1 2 2L7 21H3v-4l2-2h3v-3h3zM17 7h.1",
   language:
@@ -101,10 +103,15 @@ const fmt = (t) =>
 const mono = (t) => `<span class="tag">${esc(t)}</span>`;
 const box = (i, color = "purple") =>
   `<span class="ic ${color}">${ic(i, 19)}</span>`;
+let state;
+const member = () => state?.user?.role === "member";
+const adminPages = ["agents", "brain", "tools", "settings", "examples"];
+const canOpen = (key) => !member() || !adminPages.includes(key);
 const btn = (text, cmd, cls = "", icon = "") =>
+  member() && /^(status|context|version|newapp|newtool|spawn)(:|$)/.test(cmd) ? "" :
   `<button type="button" data-cmd="${esc(cmd)}" class="${cls}">${icon ? ic(icon, 16) : ""}${esc(text)}</button>`;
 const link = (text, key) =>
-  `<a class="btn tiny" href="#${key}">${text} ${ic("next", 14)}</a>`;
+  !canOpen(key) ? "" : `<a class="btn tiny" href="#${key}">${text} ${ic("next", 14)}</a>`;
 // Use ordinary links so keyboard, middle-click and copy-link work in every view.
 function boardLink(id, label, cls = "btn primary", content) {
   const hint = t("在新标签页打开");
@@ -185,8 +192,7 @@ const head = (k, right = "", text = titles[k]) =>
 const empty = (icon, h, p, action = "") =>
   `<div class="empty">${box(icon)}<b>${h}</b><small>${p}</small>${action}</div>`;
 const newGoal = btn(t("新建目标"), "goal", "primary", "plus");
-let state,
-  plan,
+let plan,
   root,
   assets,
   route = "",
@@ -210,6 +216,7 @@ async function api(url, data) {
     headers: { "Content-Type": "application/json", "X-Mimico": "console" },
     body: data ? JSON.stringify(data) : undefined,
   });
+  if (r.status === 401) location.replace("/auth.html" + location.hash);
   if (!r.ok) {
     const obj = await r.json().catch(() => ({}));
     throw Error(
@@ -338,14 +345,15 @@ function startLink() {
 }
 function menuLinks() {
   const links = (keys) =>
-    keys.map((key) => `<a href="#${key}">${ic(key, 17)}${titles[key]}</a>`).join("");
+    keys.filter(canOpen).map((key) => `<a href="#${key}">${ic(key, 17)}${titles[key]}</a>`).join("");
   const guide = state.start_page
     ? `<a href="${esc(state.start_page)}">${ic("play", 17)}${t("初次体验")}</a>`
     : "";
   return (
     links(["home", "goals", "schedule", "activity", "board", "chat"]) +
     "<hr>" + links(["examples", "log"]) + guide +
-    "<hr>" + links(["agents", "brain", "tools", "settings"])
+    "<hr>" + links(["agents", "brain", "tools", "settings"]) +
+    (state.user ? `<a href="/auth.html">${ic("account", 17)}<span class="cut">${esc(authCopy(lang).account)} · ${esc(state.user.username)}</span></a>` : "")
   );
 }
 // Both chat surfaces show the same live summary without changing the draft.
@@ -392,8 +400,8 @@ function rootMenu() {
   modal(
     titles.schedule,
     `<div class="pad list"><div id="live-plan">${schedulePanel()}</div>
-      <div class="actions" id="lead-controls">${leadControls()}</div></div>
-     <a href="#brain" class="row">${ic("brain")}<span class="grow">${t("主脑与记忆")}</span>${ic("next")}</a>`,
+      <div class="actions" id="lead-controls">${leadControls()}</div></div>` +
+    (member() ? "" : `<a href="#brain" class="row">${ic("brain")}<span class="grow">${t("主脑与记忆")}</span>${ic("next")}</a>`),
   );
 }
 function statusText() {
@@ -497,7 +505,7 @@ function recent() {
       })
       .join("") ||
       (!active.length
-        ? `<div class="intro">${ic("log", 23)}<div><h3>${t("还没有工作记录")}</h3><p class="sub">${t("给我一个目标，或先运行一个示例。这里可以回看每一步。")}</p>${link(t("选择示例"), "examples")}</div></div>`
+        ? `<div class="intro">${ic("log", 23)}<div><h3>${t("还没有工作记录")}</h3><p class="sub">${member() ? t("给主脑一个值得持续探索的问题。") : t("给我一个目标，或先运行一个示例。这里可以回看每一步。")}</p>${link(t("选择示例"), "examples")}</div></div>`
         : ""))
   );
 }
@@ -696,7 +704,7 @@ function toggleChat(on = !openChat) {
 }
 // A language change reloads the translations. Keep only the in-progress
 // composer across that navigation, then remove the transient copy.
-const pendingDraft = "mimico.switchingLanguage";
+const pendingDraft = () => "mimico.switchingLanguage." + (state.user?.id || "local");
 function bindHome() {
   fitChat();
   const transcript = $("#transcript");
@@ -706,8 +714,8 @@ function bindHome() {
       36;
   };
   try {
-    const saved = sessionStorage.getItem(pendingDraft);
-    sessionStorage.removeItem(pendingDraft);
+    const saved = sessionStorage.getItem(pendingDraft());
+    sessionStorage.removeItem(pendingDraft());
     if (saved) {
       const item = JSON.parse(saved);
       composing = item.mode === "goal" ? "goal" : "chat";
@@ -827,10 +835,10 @@ function showFrame() {
           expr.className = "replay-expression";
           showExpression(expr, {
             text: v.text,
-            frames: JSON.parse(v.detail)?.frames,
+            frames: JSON.parse(v.detail || "null")?.frames,
           });
           copy.replaceChildren(expr);
-        } else copy.textContent = stepText(item, JSON.parse(v.detail));
+        } else copy.textContent = stepText(item, JSON.parse(v.detail || "null"));
       })
       .catch(() => {});
   if (playing && !last)
@@ -859,7 +867,7 @@ function eventList(rows) {
     rows
       .map((e) => {
         const [name, icon, tone] = kinds[e.kind] || [e.kind, "log"];
-        return `<div class="event" role="button" tabindex="0" data-cmd="event:${e.id}">${box(icon, tone)}<div class="grow"><div class="between"><strong>${esc(name)} · ${esc(agent(e.agent)?.name || e.agent)}</strong><small>${fmt(e.ts)}</small></div><p class="cut">${esc(eventText(e))}</p></div></div>`;
+        return `<div class="event" role="button" tabindex="0" data-cmd="event:${e.id}">${box(icon, tone)}<div class="grow"><div class="between"><strong>${esc(name)} · ${esc(e.account || agent(e.agent)?.name || e.agent)}</strong><small>${fmt(e.ts)}</small></div><p class="cut">${esc(eventText(e))}</p></div></div>`;
       })
       .join("") || empty("log", t("暂无事件"), t("运行记录会显示在这里"))
   }</div>`;
@@ -883,13 +891,13 @@ function goalRows(rows) {
       t("给主脑一个值得持续探索的问题。"),
       '<div class="actions">' +
         btn(t("新建目标"), "goal", "tiny", "plus") +
-        btn(t("运行示例"), "page:examples", "tiny", "play") +
+        (member() ? "" : btn(t("运行示例"), "page:examples", "tiny", "play")) +
         "</div>",
     )
   );
 }
 function controls(a) {
-  if (["stopped", "cancelling"].includes(a.status)) return "";
+  if (member() || ["stopped", "cancelling"].includes(a.status)) return "";
   return (
     (a.job
       ? ""
@@ -941,7 +949,7 @@ function applications(example = false) {
       ? empty(
           "board",
           t("还没有看板"),
-          t("先通过示例了解看板能做什么。"),
+          member() ? t("打开看板查看进展，或告诉 Mimico 你还想看什么。") : t("先通过示例了解看板能做什么。"),
           link(t("打开示例库"), "examples"),
         )
       : "") +
@@ -1153,8 +1161,9 @@ function bubble(e, key) {
   const author = e.kind === "goal" ? goalAuthor(e) : null;
   let label = agent(e.agent)?.name || e.agent;
   if (e.kind === "feedback" || author === "human") {
-    node.classList.add("mine");
-    label = t("你");
+    const own = !state.user || e.delivery || e.account === state.user.username;
+    if (own) node.classList.add("mine");
+    label = own ? t("你") : e.account || t("人类");
   } else if (e.kind === "error") {
     node.classList.add("system", "error");
     label = t("错误");
@@ -1347,6 +1356,10 @@ function settings() {
 
 let more = [];
 function render() {
+  if (!canOpen(route)) {
+    location.replace("#home");
+    return;
+  }
   nav();
   if (route === "board" && boardId()) {
     if (frameVersion !== boardId()) showBoard(boardId());
@@ -1439,6 +1452,10 @@ async function refresh(force = false) {
   // A slow successful request still counts until a newer response arrives.
   if (id <= applied) return;
   applied = id;
+  if (state && (state.user?.id !== s.user?.id || state.user?.role !== s.user?.role)) {
+    location.reload();
+    return;
+  }
   const f = JSON.stringify({ ...s, time: null });
   // Even if the rest of the snapshot is unchanged, an alarm may just be due.
   if (!force && f === fingerprint &&
@@ -1671,6 +1688,7 @@ function launch(a, container, heading) {
     <h1 class="cut" title="${esc(heading)}">${esc(heading)}</h1>
     <input required maxlength="8000" aria-label="${t("对当前看板反馈")}" placeholder="${t("写下反馈，或选中文字引用…")}"><button class="primary send" aria-label="${t("发送反馈")}">${ic("feedback", 17)}</button>
     <button type="button" data-cmd="version:${a.id}" class="ghost" aria-label="${t("看板源代码")}" title="${t("看板源代码")}">${ic("code", 18)}</button></div></form>`;
+  if (member()) container.querySelector('[data-cmd^="version:"]').remove();
   bindBoard(a);
   container.querySelector("iframe").srcdoc =
     "<!doctype html>" +
@@ -1763,7 +1781,7 @@ async function execute(cmd) {
     try {
       if (route === "home" && (openChat || drafts.chat.text || drafts.goal.text)) {
         sessionStorage.setItem(
-          pendingDraft,
+          pendingDraft(),
           JSON.stringify({
             chat: looksSensitive(drafts.chat.text) ? "" : drafts.chat.text,
             goal: looksSensitive(drafts.goal.text) ? "" : drafts.goal.text,
@@ -1817,7 +1835,7 @@ async function execute(cmd) {
     );
   if (k === "remark") {
     const step = await api("events/" + i);
-    const excerpt = String(stepText(step, JSON.parse(step.detail))).slice(
+    const excerpt = String(stepText(step, JSON.parse(step.detail || "null"))).slice(
       0,
       400,
     );
@@ -2026,7 +2044,7 @@ async function execute(cmd) {
     const v = await api("events/" + id);
     return modal(
       kinds[v.kind]?.[0] || v.kind,
-      `<div class="pad list"><small>${esc(agent(v.agent)?.name)} · ${fmt(v.ts)}</small><div class="pre">${esc(eventText(v))}</div>${v.detail ? `<details class=fold><summary>${t("技术详情")}</summary><pre>` + esc(json(JSON.parse(v.detail))) + "</pre></details>" : ""}<div class="actions">${btn(t("反馈"), "remark:" + id, "", "feedback")}</div></div>`,
+      `<div class="pad list"><small>${esc(v.account || agent(v.agent)?.name)} · ${fmt(v.ts)}</small><div class="pre">${esc(eventText(v))}</div>${v.detail ? `<details class=fold><summary>${t("技术详情")}</summary><pre>` + esc(json(JSON.parse(v.detail || "null"))) + "</pre></details>" : ""}<div class="actions">${btn(t("反馈"), "remark:" + id, "", "feedback")}</div></div>`,
       true,
     );
   }
@@ -2166,6 +2184,9 @@ document.addEventListener("visibilitychange", () => {
     if (openChat || (route === "chat" && chatAgent === "root")) markRead();
     refresh();
   }
+});
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) location.reload();
 });
 window.addEventListener("hashchange", navigate);
 navigate();

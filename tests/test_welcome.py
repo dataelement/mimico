@@ -10,7 +10,7 @@ from threading import Event
 from unittest.mock import patch
 
 import httpx
-from fastapi.testclient import TestClient
+from console_client import admin_client
 
 from integrations.welcome import MAX_ATTEMPTS, matches, public_strategy, register
 from mimico import sandbox
@@ -94,7 +94,7 @@ class Welcome(unittest.TestCase):
         self.app = create(tmp.name, self.model, extensions=[register])
         self.engine = self.app.state.engine
         self.addCleanup(self.engine.close)
-        self.client = TestClient(self.app, headers={"X-Mimico": "console"})
+        self.client = admin_client(self.app, headers={"X-Mimico": "console"})
         self.addCleanup(self.client.close)
         self.addCleanup(self.post, "stop")
         self.assertEqual(self.app.state.start_page, "/welcome.html")

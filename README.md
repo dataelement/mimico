@@ -35,7 +35,13 @@ Run this from the repository root.
 docker compose up -d --build
 ```
 
-Open [http://127.0.0.1:3000/](http://127.0.0.1:3000/) to connect a model and [give Mimico a goal](#give-mimico-a-goal). Compose loads onboarding, connections, and the search extension. The `web_search` tool starts disabled and no examples are preinstalled.
+On a new instance or the first upgrade from a version without accounts, run this once after the console starts. Enter the one-time code in the [console](http://127.0.0.1:3000/) within 15 minutes to create the first administrator. On later visits, sign in with your username and password.
+
+```sh
+docker compose exec -u 1000 -w /opt/app console python -m mimico.accounts setup
+```
+
+Connect a model and [give Mimico a goal](#give-mimico-a-goal). Compose loads onboarding, connections, and the search extension. The `web_search` tool starts disabled and no examples are preinstalled.
 
 Use `docker compose stop` to stop Mimico and `docker compose up -d` to start it again. When Docker restarts, Mimico starts automatically unless you stopped it manually.
 
@@ -59,6 +65,8 @@ python -m mimico --examples
 ```
 
 The Docker image pins SDK version 0.3.0rc2. The service needs access to the local Docker socket at `/var/run/docker.sock`. To try only the offline examples, skip the image build and use `MIMICO_HOME=.var/examples python -m mimico --profile native --examples` instead of the last command.
+
+For first setup, open a second terminal at the repository root, activate the same virtual environment, and run `python -m mimico.accounts setup` with the same `MIMICO_HOME` as the server. Use the code in the console to create the first administrator.
 
 ### Try an example without a model
 
@@ -147,7 +155,9 @@ With `from mimico import tools`, a Python program can discover authorized tools,
 
 ## Deployment
 
-Compose publishes the console port on the host’s loopback interface by default. The console gives one trusted administrator access to code execution, history, and connected services. Before allowing remote access, put authentication and TLS in front of the console and protect worker routes separately as described in the [device guide](docs/connectors.md). Never expose the service port directly. Use a dedicated Linux account or virtual machine and limit disk, CPU, and memory usage for workspaces.
+Only create [accounts](docs/accounts.md) for people you trust. All users share the same agent and history. Members can chat and create goals, which can trigger paid model calls and external actions. Administrators also manage users, tools and connections.
+
+Compose binds the console to loopback by default. For remote access, use an HTTPS reverse proxy and protect worker routes separately as described in the [device guide](docs/connectors.md). Never expose the service port directly. Use a dedicated Linux account or virtual machine and limit disk, CPU, and memory usage for workspaces.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |

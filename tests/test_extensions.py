@@ -4,7 +4,7 @@ import json
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from fastapi.testclient import TestClient
+from console_client import admin_client
 
 from mimico.api import create
 from mimico.engine import templates
@@ -85,7 +85,7 @@ class HostExtensionTest(TestCase):
         with TemporaryDirectory() as home:
             app = create(home, extensions=[register])
             tools = app.state.engine.assets
-            with TestClient(app, headers={"X-Mimico": "console"}) as client:
+            with admin_client(app, headers={"X-Mimico": "console"}) as client:
                 state = client.get("/api/state").json()
                 self.assertEqual(
                     state["environment"],

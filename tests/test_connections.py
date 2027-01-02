@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import httpx
-from fastapi.testclient import TestClient
+from console_client import admin_client
 
 from integrations import connections, search
 from integrations.vault import Vault
@@ -48,7 +48,7 @@ class Connections(unittest.TestCase):
         app = create(home.name, extensions=[search.register, connections.register])
         self.engine = app.state.engine
         self.addCleanup(self.engine.close)
-        self.client = TestClient(app, headers={"X-Mimico": "console"})
+        self.client = admin_client(app, headers={"X-Mimico": "console"})
         self.addCleanup(self.client.close)
         self.secret = secrets.token_urlsafe(28)
         self.endpoint = "/api/connections"
@@ -199,7 +199,7 @@ class Connections(unittest.TestCase):
                     self.save(provider="model", key=self.secret)
                 model = self.engine.model
                 app = create(home, model=model, extensions=[connections.register])
-                with TestClient(app, headers={"X-Mimico": "console"}) as client:
+                with admin_client(app, headers={"X-Mimico": "console"}) as client:
                     dest = client.get(self.endpoint).json()["model"]
                     self.assertEqual(
                         dest,
@@ -326,7 +326,7 @@ class ModelLimits(unittest.TestCase):
         app = create(self.home, profile="mimico", extensions=[connections.register])
         self.engine = app.state.engine
         self.addCleanup(self.engine.close)
-        self.client = TestClient(app, headers={"X-Mimico": "console"})
+        self.client = admin_client(app, headers={"X-Mimico": "console"})
         self.addCleanup(self.client.close)
 
     def save(self, code=200, **body):

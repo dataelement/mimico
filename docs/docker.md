@@ -14,7 +14,15 @@ Review [network access](#network-access) before first use or an upgrade. Public 
 docker compose up -d --build
 ```
 
-Open [Mimico](http://127.0.0.1:3000/) and configure a model. The console binds to host loopback only. Set `MIMICO_PORT` to change the published port. Use an authenticated tunnel or a reverse proxy with authentication and TLS for remote access. Keep the project name stable. The default is `mimico`. A different project name selects different volumes.
+Open [Mimico](http://127.0.0.1:3000/). For a new instance or an upgrade from a version without accounts, generate a setup code after the console starts.
+
+```sh
+docker compose exec -u 1000 -w /opt/app console python -m mimico.accounts setup
+```
+
+Enter the code within 15 minutes to [create the first administrator](accounts.md). Sign in to manage users or configure the model. Keep the project name stable. The default is `mimico`. A different name selects different volumes, including a separate account database.
+
+The console binds to host loopback only. Set `MIMICO_PORT` to change the published port. For remote access, use an HTTPS reverse proxy and keep the service port private. Use `GET /healthz` for health checks without a login.
 
 | Operation | Command |
 | --- | --- |
@@ -48,7 +56,7 @@ The [OAuth adapter](../integrations/oauth2.py) supports authorization code with 
 
 ## Credentials and backups
 
-The lead agent can request an API key or an existing Bearer access token for a fixed HTTPS operation. Review the domain, path and method in the chat card before connecting. The agent controls query parameters and JSON bodies and may call that operation repeatedly. Only authorize services you trust. The host adds the headers, checks the public IP on every call, and does not follow redirects. Credentials stay in the vault. The tool definition and connection status are visible. Use **Tools** to replace or revoke access.
+The lead agent can request an API key or an existing Bearer access token for a fixed HTTPS operation. Review the domain, path and method in the chat card before connecting. The agent controls query parameters and JSON bodies and may call that operation repeatedly. Only authorize services you trust. The host adds the headers, checks the public IP on every call, and does not follow redirects. Credentials stay in the vault. Administrators can review tool definitions and connection status, replace credentials or revoke access under **Tools**.
 
 When the host, header names and authentication schemes match, you can select a previously connected tool and approve reuse. The vault stores a reference to the original credential. Revoking one dependent tool leaves the others connected. Replacing or revoking the source requires a new approval for every dependent. Model and search keys are excluded. A trusted extension can opt in through [`add_service`](../integrations/connections.py) by specifying `reuse` with one public `host` and a `headers` mapping from each service field to its API key header. Only GET operations on that host qualify.
 
@@ -56,7 +64,7 @@ The console loads the connection, search and onboarding extensions. The `web_sea
 
 | Default volume | Contents |
 | --- | --- |
-| `mimico_data` | `/data` contains SQLite, goals, events, agent files, DSH sessions, apps and the encrypted `connections.enc` file. |
+| `mimico_data` | `/data` contains console accounts, goals, events, agent files, DSH sessions, apps and the encrypted `connections.enc` file. |
 | `mimico_keys` | `/keys/master` holds a private 32-byte key generated on first start. |
 
 **Never use `docker compose down -v` to restart.** It deletes both volumes. Stop the console before backing up. Keep the key backup separately protected. Restore both volumes with the original owner and permissions. If the key is missing or wrong, startup fails to protect existing ciphertext. Restore the matching key or replace the credentials at their providers. Encryption covers connection settings only. Protect messages and workspace data separately.
@@ -76,4 +84,4 @@ Keep this setting on every startup. Without a key file, new manual installations
 
 ## Verification
 
-`python3 scripts/check_compose.py` from the repository root creates an isolated project, uses a local mock provider and real DSH workers, replaces the console, verifies credential, session and workspace recovery, removes credentials and restarts again. It deletes only its generated project and test volumes. The initial build needs network access. No real model key is required.
+`python3 scripts/check_compose.py` from the repository root creates an isolated project, sets up an administrator, uses a local mock provider and real DSH workers, replaces the console, verifies account, credential, session and workspace recovery, removes credentials and restarts again. It deletes only its generated project and test volumes. The initial build needs network access. No real model key is required.

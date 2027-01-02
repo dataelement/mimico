@@ -17,6 +17,8 @@ services:
       - "127.0.0.1:${MIMICO_PORT:-3000}:3000"
     environment:
       MIMICO_HOME: /data
+      # Only a trusted reverse proxy may supply the client address and HTTPS scheme.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       MIMICO_DATA_VOLUME: ${COMPOSE_PROJECT_NAME}_data
       MIMICO_WORKER_IMAGE: ${COMPOSE_PROJECT_NAME}-console
       MIMICO_NETWORK: ${MIMICO_NETWORK:-public}
@@ -31,7 +33,7 @@ services:
         bind:
           create_host_path: false
     healthcheck:
-      test: ["CMD", "python", "-I", "-c", "import http.client; c=http.client.HTTPConnection('127.0.0.1',3000,timeout=3); c.request('GET','/'); assert c.getresponse().status==200"]
+      test: ["CMD", "python", "-I", "-c", "import http.client; c=http.client.HTTPConnection('127.0.0.1',3000,timeout=3); c.request('GET','/healthz'); assert c.getresponse().status==200"]
       start_period: 45s
       interval: 20s
       timeout: 5s

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from fastapi.testclient import TestClient
+from console_client import admin_client
 
 from integrations import connections
 from integrations.vault import Vault
@@ -57,7 +57,7 @@ class HttpTools(unittest.TestCase):
         app = create(self.home, profile="mimico", extensions=[connections.register])
         self.engine = app.state.engine
         self.assets = self.engine.assets
-        self.client = TestClient(app, headers={"X-Mimico": "console"})
+        self.client = admin_client(app, headers={"X-Mimico": "console"})
 
     def stop(self):
         self.client.close()

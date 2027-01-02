@@ -1,4 +1,4 @@
-"""Owner-only console. Bind behind an authenticated reverse proxy off localhost."""
+"""Shared console. Every HTTP route passes through the account boundary."""
 
 import json
 import os
@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import chat_images
+from . import access, chat_images
 from .engine import Engine, templates
 from .providers import configured
 from .store import ROOT
@@ -49,22 +49,33 @@ def create(home=None, model=None, *, extensions=(), profile=None):
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.engine = engine
     app.include_router(engine.relay.router)
+    try:
+        accounts = access.register(app, s.home)
+    except Exception:
+        engine.close()
+        raise
 
     @app.middleware("http")
     async def guard(req: Request, call_next):
-        if req.url.path.startswith("/api/") and not req.url.path.startswith(
-            "/api/relay/"
-        ):
+        path = req.scope["path"]
+        if path.startswith("/api/") and not access.worker(req):
             if req.headers.get("X-Mimico") != "console" or req.headers.get(
                 "sec-fetch-site", "same-origin"
             ) not in ("same-origin", "none"):
                 return JSONResponse({"detail": "请从控制台操作"}, 403)
-            upload = req.url.path == "/api/chat"
+            upload = path == "/api/chat"
             limit = chat_images.MAX_REQUEST if upload else 600000
-            if int(req.headers.get("content-length", "0")) > limit:
+            try:
+                length = int(req.headers.get("content-length", "0"))
+            except ValueError:
+                return JSONResponse({"detail": "invalid_request"}, 400)
+            if length > limit:
                 return JSONResponse(
                     {"detail": "image_limit" if upload else "请求过大"}, 413
                 )
+        denial = await access.authorize(req, accounts)
+        if denial is not None:
+            return denial
         res = await call_next(req)
         res.headers["Cache-Control"] = "no-store"
         res.headers["X-Content-Type-Options"] = "nosniff"
@@ -72,6 +83,12 @@ def create(home=None, model=None, *, extensions=(), profile=None):
         res.headers["Content-Security-Policy"] = (
             "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
         )
+        if path == "/auth.html":
+            # Sign-in needs neither inline scripts nor dashboard frames.
+            res.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self'; object-src 'none'; "
+                "frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            )
         return res
 
     @app.exception_handler(ValueError)
@@ -116,25 +133,33 @@ def create(home=None, model=None, *, extensions=(), profile=None):
                 continue
             if row["kind"] == "goal" and metadata.get("author") in ("human", "root"):
                 row["author"] = metadata["author"]
+            if metadata.get("account"):
+                row["account"] = metadata["account"]
             if metadata.get("images") and metadata.get("client_id"):
                 row["images"] = metadata["images"]
                 row["client_id"] = metadata["client_id"]
         return rows
 
     @app.get("/api/state")
-    def state():
+    def state(request: Request):
+        restricted = access.member(request)
         now = time.time()
         return dict(
             time=now,
-            start_page=getattr(app.state, "start_page", None),
-            connections=getattr(app.state, "connections", False),
-            tool_connections=getattr(app.state, "tool_connections", list)(),
+            user=request.state.account,
+            start_page=None if restricted else getattr(app.state, "start_page", None),
+            connections=False
+            if restricted
+            else getattr(app.state, "connections", False),
+            tool_connections=[]
+            if restricted
+            else getattr(app.state, "tool_connections", list)(),
             contact=latest("contact", now),
             expression=latest("expression", now),
             model=getattr(engine.model, "model", None),
             harness=engine.dsh,
             profile="mimico" if engine.dsh_root else None,
-            templates={} if engine.dsh_root else templates(),
+            templates={} if restricted or engine.dsh_root else templates(),
             sandbox=engine.ready,
             max_agents=engine.max_agents,
             max_turns=engine.limit,
@@ -143,27 +168,42 @@ def create(home=None, model=None, *, extensions=(), profile=None):
             goals=s.all("SELECT * FROM goals ORDER BY id DESC"),
             events=event_summaries(),
             assets=s.all(
-                "SELECT id,ts,name,title,description,kind,active,owner,example_id FROM versions ORDER BY id DESC"
+                "SELECT id,ts,name,title,description,kind,active,owner,example_id FROM versions "
+                + ("WHERE active AND kind='app' " if restricted else "")
+                + "ORDER BY id DESC"
             ),
-            grants=s.all("""SELECT name,agent FROM grants
+            grants=[]
+            if restricted
+            else s.all("""SELECT name,agent FROM grants
                 WHERE agent NOT IN (SELECT id FROM agents WHERE notify=-1)
                 UNION ALL SELECT v.name,a.id FROM versions v JOIN agents a
                 ON a.example_version=v.id WHERE v.active AND a.notify=-1"""),
-            environment=[
+            environment=[]
+            if restricted
+            else [
                 {k: v[k] for k in ("name", "description")}
                 for v in engine.assets.external.values()
                 if not v.get("internal")
             ],
-            relay=engine.relay.snapshot(),
-            examples=[
+            relay={} if restricted else engine.relay.snapshot(),
+            examples=[]
+            if restricted
+            else [
                 dict(json.loads(p.read_text()), id=p.parent.name)
                 for p in sorted((ROOT / "examples").glob("*/meta.json"))
             ],
         )
 
     @app.get("/api/events/{eid}")
-    def event(eid: int):
-        return s.one("SELECT * FROM events WHERE id=?", eid)
+    def event(eid: int, request: Request):
+        event = s.one("SELECT * FROM events WHERE id=?", eid)
+        if event["kind"] in ("feedback", "goal"):
+            metadata = json.loads(event["detail"] or "{}")
+            if isinstance(metadata, dict) and metadata.get("account"):
+                event["account"] = metadata["account"]
+        if access.member(request):
+            event.pop("detail", None)
+        return event
 
     @app.get("/api/events")
     def events(before: int):
@@ -178,8 +218,13 @@ def create(home=None, model=None, *, extensions=(), profile=None):
         return snap
 
     @app.get("/api/version/{vid}")
-    def version(vid: int):
-        return s.one("SELECT * FROM versions WHERE id=?", vid)
+    def version(vid: int, request: Request):
+        version = s.one("SELECT * FROM versions WHERE id=?", vid)
+        if access.member(request):
+            if version["kind"] != "app" or not version["active"]:
+                raise HTTPException(403, "forbidden")
+            version.pop("code", None)
+        return version
 
     @app.post("/api/chat")
     async def upload_chat(request: Request):
@@ -189,7 +234,9 @@ def create(home=None, model=None, *, extensions=(), profile=None):
             if len(raw) + len(chunk) > chat_images.MAX_REQUEST:
                 raise HTTPException(413, "image_limit")
             raw.extend(chunk)
-        return await run_in_threadpool(chat_images.submit, engine, raw)
+        return await run_in_threadpool(
+            chat_images.submit, engine, raw, access.actor(request)
+        )
 
     @app.get("/api/images/{image_id}")
     def picture(image_id: str, thumbnail: bool = False):
@@ -200,16 +247,28 @@ def create(home=None, model=None, *, extensions=(), profile=None):
         return Response(row["body"], media_type=row["mime"])
 
     @app.post("/api/action/{act}")
-    def action(act: str, b: Action):
+    def action(act: str, b: Action, request: Request):
+        if access.member(request):
+            if act == "goal" and (
+                b.id is not None or b.name or b.status not in ("", "active")
+            ):
+                raise HTTPException(403, "forbidden")
+            if act == "invoke" and not s.all(
+                "SELECT 1 FROM versions WHERE id=? AND name=? AND active AND kind='app'",
+                b.id,
+                b.name,
+            ):
+                raise HTTPException(403, "forbidden")
         if act == "goal":
             return engine.goal(
                 title=b.text,
                 id=b.id,
                 status=b.status or "active",
                 example=b.name or None,
+                account=access.actor(request),
             )
         if act == "feedback":
-            return engine.send(b.agent, b.text)
+            return engine.send(b.agent, b.text, account=access.actor(request))
         if act in ("pause", "resume", "wake", "stop"):
             return engine.control(b.agent, act)
         if act == "spawn":

@@ -13,6 +13,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mimico.api import create
+from scripts.accounts_check import bootstrap
 
 
 class Model:
@@ -22,12 +23,13 @@ class Model:
         return dict(role="assistant", content="已收到反馈")
 
 
-def run(url):
+def run(url, home):
     with sync_playwright() as p:
         b = p.chromium.launch(
             executable_path=shutil.which("chromium"), args=["--no-sandbox"]
         )
         context = b.new_context(locale="zh-CN", viewport={"width": 1360, "height": 900})
+        bootstrap(context, url, home)
         errors = []
         context.on("weberror", lambda e: errors.append(str(e.error)))
         context.on(
@@ -107,6 +109,8 @@ def run(url):
         pg.keyboard.press("Control+k")
         menu.wait_for()
         pg.keyboard.press("End")
+        assert pg.is_visible('#main-menu a[href="/auth.html"]:focus')
+        pg.keyboard.press("ArrowUp")
         assert pg.is_visible('#main-menu a[href="#settings"]:focus')
         pg.keyboard.press("ArrowUp")
         assert pg.is_visible('#main-menu a[href="#tools"]:focus')
@@ -315,7 +319,11 @@ def run(url):
         submit()
         pg.wait_for_selector("text=展示最近一个月的温度曲线")
         # Touch users must be able to dismiss the dropdown and reach its last link.
-        touch = b.new_page(viewport={"width": 320, "height": 480}, has_touch=True)
+        touch = b.new_page(
+            viewport={"width": 320, "height": 480},
+            has_touch=True,
+            storage_state=context.storage_state(),
+        )
         touch.on("pageerror", lambda e: errors.append(str(e)))
         touch.goto(url)
         touch.wait_for_selector("#talk-open")
@@ -355,7 +363,7 @@ if __name__ == "__main__":
                 if server.started:
                     break
                 time.sleep(0.1)
-            run("http://127.0.0.1:" + str(port))
+            run("http://127.0.0.1:" + str(port), home)
         finally:
             server.should_exit = True
             t.join(8)

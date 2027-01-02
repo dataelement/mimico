@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
+from console_client import admin_client
 
 from mimico import protocol, sandbox
 from mimico.api import create
@@ -115,7 +115,7 @@ class EngineTest(unittest.TestCase):
         self.addCleanup(self.engine.close)
         # Only the scheduler test opts into the ASGI lifespan thread. The other
         # tests drive individual decisions and clock edges deterministically.
-        self.client = TestClient(self.app, headers={"X-Mimico": "console"})
+        self.client = admin_client(self.app, headers={"X-Mimico": "console"})
         self.addCleanup(self.client.close)
 
     def state(self):

@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from fastapi.testclient import TestClient
+from console_client import admin_client
 
 from integrations import connections
 from mimico.api import create
@@ -92,7 +92,7 @@ class OAuthIntegration(unittest.TestCase):
         engine = app.state.engine
         self.addCleanup(engine.close)
         # Drive the wakes explicitly without a background scheduler.
-        client = TestClient(app, base_url=ORIGIN, follow_redirects=False)
+        client = admin_client(app, base_url=ORIGIN, follow_redirects=False)
         self.addCleanup(client.close)
         engine.send("root", "Read the test meter.")
         engine.cycle("root")

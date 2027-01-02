@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
+from console_client import admin_client
 
 from integrations import connections, search
 from integrations.vault import Vault
@@ -81,7 +81,7 @@ class OwnerVault(unittest.TestCase):
             extensions.append(self.attach)
         self.app = create(self.home, extensions=extensions, profile="mimico")
         self.engine = self.app.state.engine
-        self.client = TestClient(self.app, headers={"X-Mimico": "console"})
+        self.client = admin_client(self.app, headers={"X-Mimico": "console"})
         if late:
             self.attach(self.app)
 

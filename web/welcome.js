@@ -1,3 +1,6 @@
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) location.reload();
+});
 import { lang, languages, preference } from "./i18n.js";
 import { goalIdeas, ideaCards, bindIdeas, goalForHash } from "./goal-ideas.js";
 import {
@@ -71,6 +74,7 @@ async function request(path, body) {
     headers: { "X-Mimico": "console", "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (response.status === 401) location.replace("/auth.html#welcome");
   if (!response.ok) throw Error(response.status === 404 ? w.noGuide : w.failed);
   return response.json();
 }

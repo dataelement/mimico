@@ -6,9 +6,11 @@ Mimico is an autonomous agent for long-term goals. It can revise its tools, stra
 
 ## People set goals and permissions. The lead agent chooses the approach.
 
-People define the primary goals, constraints, and permissions. The lead agent can set subgoals, choose actions, schedule its next wake-up, and revise plans in response to feedback. People can redirect or pause work at any time.
+People define the primary goals and constraints. The lead agent can set subgoals, choose actions, schedule its next wake-up, and revise plans in response to feedback.
 
-One lead agent per instance can work across multiple domains. It decides how to group capabilities, what to do itself, when to create internal agents, and what to delegate to [connected external agents](connectors.md). The system imposes no fixed domain boundaries, roles, or tool groups.
+All [console accounts](accounts.md) on an instance share its lead agent and history. Members can submit goals and feedback. Administrators can pause work at any time and manage existing goals, accounts, settings and permissions. The host checks each user's access. A member's request can still lead the agent to use authorized tools and incur costs.
+
+One lead agent per instance can work across multiple domains. It decides how to group capabilities, what to do itself, when to create internal agents, and what to delegate to [connected external agents](connectors.md). The system imposes no fixed domain boundaries, agent roles, or tool groups.
 
 ## Tools determine what the agent can do and observe
 
@@ -16,7 +18,7 @@ Users provide goals and tools without a separate environment setup step. A tool 
 
 The lead agent can [write programs that combine authorized tools](program-tools.md) to carry out its plans. Creating, combining, or sharing tools grants no additional permissions. The host isolates code, holds credentials, and checks each registered tool call.
 
-DSH agents can use [public HTTPS](docker.md#network-access) by default. Programs can send data they can read. For an authenticated operation the lead agent [defines a tool](../integrations/http_tools.py). The owner reviews the method and destination for each operation. They can enter a key or select a compatible connection. [Reusing credentials](../integrations/credential_reuse.py) requires separate approval for each tool. Only the host attaches those credentials to calls. Revocation blocks future calls. Offline mode disables both the public proxy and these agent-defined HTTPS tools. For [OAuth 2.0](docker.md#oauth-20), the agent chooses the service, operation and scopes. The owner verifies them. A trusted host adapter manages authorization and renewal. A second operation needs separate consent even if it uses the same account.
+DSH agents can use [public HTTPS](docker.md#network-access) by default. Programs can send data they can read. For an authenticated operation the lead agent [defines a tool](../integrations/http_tools.py). An administrator reviews the method and destination for each operation. They can enter a key or select a compatible connection. [Reusing credentials](../integrations/credential_reuse.py) requires separate approval for each tool. Only the host attaches those credentials to calls. Revocation blocks future calls. Offline mode disables both the public proxy and these agent-defined HTTPS tools. For [OAuth 2.0](docker.md#oauth-20), the agent chooses the service, operation and scopes. An administrator verifies them. A trusted host adapter manages authorization and renewal. A second operation needs separate consent even if it uses the same account.
 
 ## Human feedback guides the next action
 
@@ -57,3 +59,4 @@ To assess autonomy, record what people supplied in advance, where they intervene
 | v9 | To help people see when work will resume, [Schedule](../web/app.js) now shows current activity and upcoming wake-ups, flags automatic retries, and lists paused entries separately. Viewing it leaves the schedule unchanged. |
 | v10 | [Image attachments](../mimico/chat_images.py) let people give visual feedback directly to the lead agent and internal agents. Keeping image data out of session history limits repeated transfers. Text messages and external agents keep their existing behavior. |
 | v11 | [Credential reuse](../tests/test_credential_reuse.py) avoids retyping keys without extending existing permissions. Replacing or revoking the source invalidates dependent approvals. [Keyless search](../web/connections.js) now has an explicit switch. Existing settings are preserved. |
+| v12 | [Console sign-in](accounts.md) lets trusted people share an agent without giving every visitor administrative access. New and upgraded installations require one-time administrator setup. Existing goals, schedules and saved connections stay in place. |

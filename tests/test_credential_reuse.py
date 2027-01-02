@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
+from console_client import admin_client
 
 from integrations import connections
 from integrations.vault import Vault
@@ -61,7 +61,7 @@ class CredentialReuse(unittest.TestCase):
             self.home, profile="mimico", extensions=[*extensions, connections.register]
         )
         self.engine = app.state.engine
-        self.client = TestClient(app, headers={"X-Mimico": "console"})
+        self.client = admin_client(app, headers={"X-Mimico": "console"})
 
     def stop(self):
         self.client.close()

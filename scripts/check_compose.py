@@ -7,8 +7,10 @@ import socket
 import subprocess
 import tempfile
 import time
+from http.cookiejar import CookieJar
 from pathlib import Path
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.error import HTTPError
+from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
 MOCK = r"""
@@ -34,7 +36,8 @@ class Chat(BaseHTTPRequestHandler):
         if self.server.step == 0:
             command = (
                 'test ! -e /var/run/docker.sock && test ! -e /data/mimico.sqlite '
-                '&& test ! -e /keys/master && test -z "$MIMICO_VAULT_KEY_FILE" && '
+                '&& test ! -e /data/accounts.sqlite && test ! -e /keys/master '
+                '&& test -z "$MIMICO_VAULT_KEY_FILE" && '
             )
             if second:
                 command += 'test -z "$HTTPS_PROXY" && test ! -e /run/mimico-web/proxy.sock && cat marker'
@@ -85,26 +88,51 @@ def check(folder):
     extra.write_text(json.dumps(override))
     cmd += ["-f", str(extra)]
     key = secrets.token_hex(18)
-    opener = build_opener(ProxyHandler({}))
+    password = secrets.token_hex(18)
+    opener = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
 
-    def api(route, **body):
+    def api(route, *, post=False, **body):
         req = Request(
             f"http://127.0.0.1:{port}/api/{route}",
-            data=json.dumps(body).encode() if body else None,
+            data=json.dumps(body).encode() if body or post else None,
             headers={"X-Mimico": "console", "Content-Type": "application/json"},
         )
         with opener.open(req, timeout=15) as reply:
             data = reply.read()
-            assert key.encode() not in data
+            assert key.encode() not in data and password.encode() not in data
             return json.loads(data)
 
+    def signed_out():
+        try:
+            api("state")
+        except HTTPError as error:
+            with error:
+                assert error.code == 401
+        else:
+            raise AssertionError("Console state was available without signing in")
+
     def compose(*args, **kwargs):
-        subprocess.run(cmd + list(args), check=True, cwd=ROOT, env=env, **kwargs)
+        return subprocess.run(cmd + list(args), check=True, cwd=ROOT, env=env, **kwargs)
 
     execute = ["exec", "-T", "-u", "1000:1000", "-w", "/opt/app", "console"]
     up = ["up", "-d", "--wait", "--wait-timeout", "120"]
     try:
         compose(*up, "--build")
+        signed_out()
+        assert api("auth/session")["setup_required"]
+        code = compose(
+            *execute,
+            "python",
+            "-m",
+            "mimico.accounts",
+            "setup",
+            stdout=subprocess.PIPE,
+            text=True,
+        ).stdout.strip()
+        session = api(
+            "auth/setup", code=code, username="owner", password=password, remember=True
+        )
+        assert session["user"]["role"] == "admin"
         state = api("state")
         assert state["sandbox"] and state["profile"] == "mimico" and not state["goals"]
         assert api("connections")["persistent"]
@@ -133,6 +161,7 @@ def check(folder):
             if i == 2:
                 env["MIMICO_NETWORK"] = "offline"
                 compose(*up, "--no-build", "--force-recreate")
+                assert api("auth/session")["user"]["username"] == "owner"
                 assert api("state")["goals"][0]["title"] == "remember-the-goal"
                 current = api("connections")
                 assert current["connected"] and current["search"]["provider"] == "brave"
@@ -169,11 +198,15 @@ def check(folder):
         api("connections", provider="off")
         compose("stop")
         compose(*up, "--no-build")
+        api("auth/logout", post=True)
+        signed_out()
+        api("auth/login", username="owner", password=password, remember=False)
         current = api("connections")
         assert not current["connected"] and not current["search"]["enabled"]
         assert api("state")["goals"][0]["title"] == "remember-the-goal"
         print(
-            "PASS: public/offline, encrypted restore, DSH history, files, goal, credentials removed."
+            "PASS: sign-in, session restore, public/offline, encrypted restore, "
+            "DSH history, files, goal, credentials removed."
         )
     finally:
         # The generated project uses its own named volumes, never the user's.

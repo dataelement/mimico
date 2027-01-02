@@ -274,12 +274,14 @@ class Engine:
             (aid,),
         )
 
-    def send(self, aid, text, sender="human", *, upload=None):
+    def send(self, aid, text, sender="human", *, upload=None, account=None):
         if (not text.strip() and not upload) or len(text) > 16000:
             raise ValueError("消息为空或过长")
         with self.s.db(True) as db:
             media = upload.save(db, aid) if upload else {}
             self._queue(db, aid, text, sender, images=media.get("images"))
+            if account:
+                media["account"] = account
             event_id = self.s.log(
                 aid,
                 "feedback" if sender == "human" else "message",
@@ -300,6 +302,7 @@ class Engine:
         *,
         example=None,
         upload=None,
+        account=None,
     ):
         if actor != "human" and actor != "root":
             raise ValueError("请将目标建议发送给主脑")
@@ -374,6 +377,8 @@ class Engine:
                         db.execute(
                             "UPDATE agents SET status=CASE WHEN due IS NULL THEN 'idle' ELSE 'sleeping' END WHERE id='root'"
                         )
+            if account:
+                media["account"] = account
             self.s.log(
                 "root", "goal", text, {"author": actor, "result": result, **media}, db
             )

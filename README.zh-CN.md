@@ -35,7 +35,13 @@
 docker compose up -d --build
 ```
 
-打开 [http://127.0.0.1:3000/](http://127.0.0.1:3000/) 接入模型，然后[给 Mimico 设定目标](#给-mimico-设定目标)。Compose 默认加载初次体验、连接服务和搜索扩展。`web_search` 工具初始关闭，不预装示例。
+新建实例或首次从无账号版本升级时，请在控制台启动后运行以下命令。在 15 分钟内将一次性设置码填入[控制台](http://127.0.0.1:3000/)，创建首位管理员。之后使用用户名和密码登录。
+
+```sh
+docker compose exec -u 1000 -w /opt/app console python -m mimico.accounts setup
+```
+
+接入模型，然后[给 Mimico 设定目标](#给-mimico-设定目标)。Compose 默认加载初次体验、连接服务和搜索扩展。`web_search` 工具初始关闭，不预装示例。
 
 执行 `docker compose stop` 停止服务，执行 `docker compose up -d` 重新启动。除非手动停止过服务，Docker 重启后 Mimico 会自动启动。
 
@@ -59,6 +65,8 @@ python -m mimico --examples
 ```
 
 构建的镜像固定使用 SDK 0.3.0rc2。服务进程需要能访问本机 `/var/run/docker.sock`。仅体验离线示例时可跳过镜像构建，改用 `MIMICO_HOME=.var/examples python -m mimico --profile native --examples`。
+
+首次设置时，在仓库根目录另开一个终端，激活相同的虚拟环境，使用与服务相同的 `MIMICO_HOME` 运行 `python -m mimico.accounts setup`。在控制台输入设置码，创建首位管理员。
 
 ### 无需模型，先体验示例
 
@@ -149,7 +157,9 @@ Mimico 可以在 Python 程序里通过 `from mimico import tools` 发现和调�
 
 ## 部署约定
 
-Compose 默认仅将控制台端口映射到宿主机的回环地址。控制台属于单一可信管理员，可执行代码、查看历史、触发已接入的业务操作。对外部署须在控制台前加认证及 TLS，并把 worker 路由按[设备文档](docs/connectors.md)独立保护。请勿直接公开服务端口。推荐单独的 Linux 账号或虚拟机，并为工作区限制磁盘、CPU 和内存。
+仅为可信人员创建[账号](docs/accounts.zh-CN.md)。所有用户共享同一个主脑和历史记录。成员可以对话和新建目标，这些操作可能产生模型费用或触发外部操作。管理员还可以管理用户、工具和连接。
+
+Compose 默认仅将控制台端口映射到宿主机的回环地址。远程访问请使用 HTTPS 反向代理，并按[设备文档](docs/connectors.md)单独保护 worker 路由。请勿直接公开服务端口。建议使用独立的 Linux 账号或虚拟机，并限制工作区的磁盘、CPU 和内存用量。
 
 | 变量 | 默认 | 用途 |
 | --- | --- | --- |

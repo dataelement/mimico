@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import httpx
-from fastapi.testclient import TestClient
+from console_client import admin_client
 from PIL import Image
 
 from mimico import chat_images
@@ -53,7 +53,7 @@ class Images(unittest.TestCase):
         self.store = self.engine.s
         self.addCleanup(self.engine.close)
         # No automatic scheduler. We explicitly run the cycles under test.
-        self.client = TestClient(app, headers={"X-Mimico": "console"})
+        self.client = admin_client(app, headers={"X-Mimico": "console"})
         self.addCleanup(self.client.close)
 
     def post(self, **fields):
